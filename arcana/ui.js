@@ -188,7 +188,7 @@ const UI = (() => {
   function hint(on, html) { const h = $("#hint"); if (on) { h.className = ""; h.innerHTML = html; setTimeout(() => h.classList.add("fade"), 9000); } else h.className = "hidden"; }
   function bossBar(on, d = {}) {
     const b = $("#bossbar"); $("#hud").classList.toggle("boss", !!on); if (!on) { b.className = "hidden"; return; }
-    b.className = ""; b.innerHTML = `<div class="bname">${esc(d.name)}</div><div class="track"><div class="fill boss" style="width:${d.pct}%"></div></div><div class="sub"><span>${esc(d.left)}</span><span>${esc(d.right)}</span></div>`;
+    b.className = /sorcerer/i.test(d.name) ? "divine" : ""; b.innerHTML = `<div class="bname">${esc(d.name)}</div><div class="track"><div class="fill boss" style="width:${d.pct}%"></div></div><div class="sub"><span>${esc(d.left)}</span><span>${esc(d.right)}</span></div>`;
   }
   function toast(msg, good) { const t = document.createElement("div"); t.className = "toast" + (good ? " good" : ""); t.textContent = msg; frame.appendChild(t); setTimeout(() => t.remove(), 2400); }
   function flash() { const f = $("#flash"); f.className = ""; void f.offsetWidth; f.className = "hit"; }

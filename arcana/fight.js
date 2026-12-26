@@ -36,8 +36,9 @@ const Fight = (() => {
     scene.tweens.add({ targets: ent.root, x: ent.root.x + (big ? 38 : 18), duration: 130, ease: "Cubic.out" });
     scene.cameras.main.shake(big ? 170 : 100, big ? 0.009 : 0.005); hitstop(scene, big ? 95 : 55);
   }
-  async function heroAttack(scene, ent) {
-    const h = scene.hero, style = ent.s.boss.fight || "martial";
+  async function heroAttack(scene, ent, force) {
+    if (scene.divine && !force) return Sorcerer.heroAttack(scene, ent);
+    const h = scene.hero, style = force || ent.s.boss.fight || "martial";
     if (style === "magic") return magicHero(scene, ent, 3);
     Sound.whoosh(); h.hold("dash");
     await scene.tw({ targets: scene, hx: ent.homeEnemy - ent.reach, duration: 210, ease: "Cubic.out" }); h.release();
@@ -61,6 +62,7 @@ const Fight = (() => {
     scene.tweens.add({ targets: scene, hx: scene.hx - 30, duration: 120, ease: "Cubic.out" }); scene.cameras.main.shake(190, 0.011); hitstop(scene, 85);
   }
   async function enemyAttack(scene, ent) {
+    if (scene.divine) return Sorcerer.attack(scene, ent, heroHit);
     const e = ent.rig, style = ent.s.boss.fight || "martial", col = hex(People.SPECS[e.id].glow);
     if (style === "magic") {
       let done = Promise.resolve(); Sound.cast();
@@ -83,7 +85,8 @@ const Fight = (() => {
       const m = img.getWorldTransformMatrix(), r = scene.add.rectangle(m.tx, m.ty, Phaser.Math.Between(10, 22), Phaser.Math.Between(14, 30), hex(Math.random() > 0.5 ? S.plate : S.suit2)).setDepth(18).setStrokeStyle(2, col);
       scene.tweens.add({ targets: r, x: m.tx + Phaser.Math.Between(-420, 420), y: Math.min(GROUND + 6, m.ty + Phaser.Math.Between(-320, 40)), angle: Phaser.Math.Between(-720, 720), duration: Phaser.Math.Between(700, 1200), ease: "Quad.out", onComplete: () => scene.tweens.add({ targets: r, alpha: 0, duration: 500, onComplete: () => r.destroy() }) });
     }
-    ent.root.setVisible(false); ent.exploded = true;
+    if (scene.stage3d) { scene.stage3d.debris(x, y, S.plate, 60, 1.4); scene.stage3d.nova(x, y, S.glow, 700); if (scene.divine) Sorcerer.fall(scene, x, y); }
+    ent.root.setVisible(false); ent.hidden = true; ent.exploded = true;
   }
   async function finale(scene, ent) {
     const h = scene.hero, e = ent.rig; h.hold(null);
@@ -102,7 +105,7 @@ const Fight = (() => {
     await h.play("cast", { hit: () => { const o = h.orbWorld(), p = foePos(ent); beam = scene.shoot(o.x, o.y, p.x, p.y, HERO, 3.2, 300); } });
     await beam; explode(scene, ent); h.glowPulse(0);
     await scene.tw({ targets: scene, hy: GROUND, duration: 360, ease: "Bounce.out" }); await scene.tw({ targets: scene, hx: ent.home, duration: 300, ease: "Cubic.inOut" });
-    h.play("victory"); await new Promise((r) => setTimeout(r, 900));
+    h.play("victory"); await new Promise((r) => setTimeout(r, scene.divine ? 2200 : 900));
   }
   async function heroKO(scene) { Sound.wrong(); scene.hero.flash(); await scene.hero.play("ko"); await new Promise((r) => setTimeout(r, 600)); scene.hero.recover(); }
 

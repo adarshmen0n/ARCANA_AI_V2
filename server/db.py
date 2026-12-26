@@ -51,6 +51,9 @@ CREATE TABLE IF NOT EXISTS resets(token_hash TEXT PRIMARY KEY, user_id INTEGER N
 CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, email TEXT NOT NULL, category TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS progress(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, game_id TEXT NOT NULL, chapter_idx INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY(user_id, game_id));
 CREATE TABLE IF NOT EXISTS mastery(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, game_id TEXT NOT NULL, concept TEXT NOT NULL, m REAL NOT NULL, attempts INTEGER NOT NULL, correct INTEGER NOT NULL, streak INTEGER NOT NULL, last_ts INTEGER NOT NULL, PRIMARY KEY(user_id, game_id, concept));
+CREATE TABLE IF NOT EXISTS runs(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, story TEXT NOT NULL, course TEXT NOT NULL DEFAULT '', part INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, theme TEXT NOT NULL DEFAULT '', world TEXT NOT NULL, solved INTEGER NOT NULL DEFAULT 0, missions INTEGER NOT NULL, stars INTEGER NOT NULL DEFAULT 0, first INTEGER NOT NULL DEFAULT 0, best TEXT NOT NULL DEFAULT '[]', done INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(user_id, story));
+CREATE INDEX IF NOT EXISTS runs_new ON runs(updated);
+CREATE TABLE IF NOT EXISTS saves(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, updated INTEGER NOT NULL);
 """
 PG_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS users(id BIGSERIAL PRIMARY KEY, username TEXT NOT NULL, pw_hash TEXT NOT NULL, gender TEXT NOT NULL DEFAULT 'm', settings TEXT NOT NULL DEFAULT '{}', created BIGINT NOT NULL, email TEXT, google_sub TEXT, last_login BIGINT, on_board INTEGER NOT NULL DEFAULT 1)",
@@ -70,6 +73,9 @@ PG_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS tickets(id BIGSERIAL PRIMARY KEY, user_id BIGINT REFERENCES users(id) ON DELETE SET NULL, email TEXT NOT NULL, category TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS progress(user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, game_id TEXT NOT NULL, chapter_idx INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0, updated BIGINT NOT NULL, PRIMARY KEY(user_id, game_id))",
     "CREATE TABLE IF NOT EXISTS mastery(user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, game_id TEXT NOT NULL, concept TEXT NOT NULL, m DOUBLE PRECISION NOT NULL, attempts INTEGER NOT NULL, correct INTEGER NOT NULL, streak INTEGER NOT NULL, last_ts BIGINT NOT NULL, PRIMARY KEY(user_id, game_id, concept))",
+    "CREATE TABLE IF NOT EXISTS runs(user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, story TEXT NOT NULL, course TEXT NOT NULL DEFAULT '', part INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, theme TEXT NOT NULL DEFAULT '', world TEXT NOT NULL, solved INTEGER NOT NULL DEFAULT 0, missions INTEGER NOT NULL, stars INTEGER NOT NULL DEFAULT 0, first INTEGER NOT NULL DEFAULT 0, best TEXT NOT NULL DEFAULT '[]', done INTEGER NOT NULL DEFAULT 0, created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY(user_id, story))",
+    "CREATE INDEX IF NOT EXISTS runs_new ON runs(updated)",
+    "CREATE TABLE IF NOT EXISTS saves(user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, updated BIGINT NOT NULL)",
 ]
 
 
@@ -241,7 +247,7 @@ def delete_script(sid):
 
 
 def save_source(game_id, text):
-    run("INSERT INTO sources(game_id,body,created) VALUES(?,?,?) ON CONFLICT(game_id) DO UPDATE SET body=excluded.body", (game_id, text[:400000], int(time.time())))
+    run("INSERT INTO sources(game_id,body,created) VALUES(?,?,?) ON CONFLICT(game_id) DO UPDATE SET body=excluded.body", (game_id, text[:600000], int(time.time())))
 
 
 def has_source(game_id):
@@ -340,11 +346,14 @@ def leaderboard(user_id, top=10):
 
 def export_user(user_id):
     """Everything stored about one student (for the 'download my data' button)."""
+    import players
     u = q("SELECT id,username,email,gender,created,last_login FROM users WHERE id=?", (user_id,), one=True)
     return {"account": dict(u), "games": [dict(r) for r in q("SELECT id,title,created FROM games WHERE owner_id=?", (user_id,))],
             "progress": [dict(r) for r in q("SELECT * FROM progress WHERE user_id=?", (user_id,))],
             "mastery": [dict(r) for r in q("SELECT * FROM mastery WHERE user_id=?", (user_id,))],
             "answers": [dict(r) for r in q("SELECT game_id,chapter,kind,qid,concept,correct,difficulty,ms,hints,ts FROM events WHERE user_id=? ORDER BY id", (user_id,))],
+            "chapters": [dict(r) for r in q("SELECT story,part,title,theme,world,solved,missions,stars,first,done,created,updated FROM runs WHERE user_id=?", (user_id,))],
+            "savedStory": (players.load(user_id) or {}).get("save"),
             "supportTickets": [dict(r) for r in q("SELECT id,category,subject,message,status,created FROM tickets WHERE user_id=?", (user_id,))]}
 
 

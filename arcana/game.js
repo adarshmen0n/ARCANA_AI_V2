@@ -42,7 +42,9 @@ function finalExam(n = 20) {                                    // the final bos
     const key = String(q.prompt || "").trim().toLowerCase();
     if (key && !seen.has(key)) { seen.add(key); uniq.push(q); }
   }
-  const out = pickQs(uniq, n);
+  const per = SCRIPT.chapters.map((c) => new Set(questionsOf(c).map((q) => q.id))), left = pickQs(uniq, uniq.length), out = [];   // the exam covers every chapter, first to last, in turn
+  for (let went = true; went && out.length < n; ) { went = false; for (const ids of per) { const k = left.findIndex((q) => ids.has(q.id)); if (k >= 0 && out.length < n) { out.push(left.splice(k, 1)[0]); went = true; } } }
+  while (out.length < n && left.length) out.push(left.shift());
   for (let i = 0; out.length < n && uniq.length; i++) out.push({ ...uniq[i % uniq.length] });
   return out;
 }
@@ -52,6 +54,7 @@ class World extends Phaser.Scene {
 
   create() {
     this.cameras.main.setOrigin(0, 0).setZoom(Art.RS);          // phones: smaller canvas, same picture
+    if (window.Stage3D) this.stage3d = Stage3D.attach(this);     // 3D view: this scene still runs the rules; Stage3D draws the world and the characters
     this.mode = "none"; this.themeObjs = []; this.layers = []; this.entities = []; this.orbs = []; this.control = false;
     this.camX = 0; this.hx = 140; this.hy = GROUND; this.vx = 0; this.vy = 0; this.onGround = true; this.face = 1;
     this.limitX = 1e9; this.active = null; this.exitX = 1e9; this.interactCb = null; this.exitCb = null; this.burstTint = NEON_HEX;
@@ -60,7 +63,8 @@ class World extends Phaser.Scene {
     Art.buildTheme(this, "neon_grid"); People.props(this); People.dress(G.hero && G.hero.look); this.heroes = { m: People.make(this, "hero_m", 1.32), f: People.make(this, "hero_f", 1.32) }; this.hero = this.heroes.m; this.focus = null; Object.values(this.heroes).forEach((h) => h.root.setDepth(12)); this.tscale = 1; this.frozen = false; this.fighting = false; this.fightMid = null;
     this.burstE = this.add.particles(0, 0, "spark", { lifespan: 650, speed: { min: 90, max: 300 }, scale: { start: 0.55, end: 0 }, alpha: { start: 1, end: 0 }, blendMode: "ADD", gravityY: 160, emitting: false, tint: { onEmit: () => this.burstTint } }).setDepth(16);
     Chars.props(this); this.makePrompt();
-    if (this.renderer.type === Phaser.WEBGL && !Art.LOW) { const fx = this.cameras.main.postFX; fx.addVignette(0.5, 0.5, 0.92, 0.3); fx.addBloom(0xffffff, 1, 1, 1.0, 0.75, 4); }   // bloom is the most expensive effect: high quality only
+    if (this.stage3d) Stage3D.hide(this, this.shadow);
+    if (!this.stage3d && this.renderer.type === Phaser.WEBGL && !Art.LOW) { const fx = this.cameras.main.postFX; fx.addVignette(0.5, 0.5, 0.92, 0.3); fx.addBloom(0xffffff, 1, 1, 1.0, 0.75, 4); }   // bloom is the most expensive effect: high quality only
     UI.setScene(this); this.heroVisible(false);
     setTimeout(() => main(this), 0);
   }
@@ -71,8 +75,9 @@ class World extends Phaser.Scene {
 
   // ---- theme / layers ----
   setTheme(name, variant = 0) {
-    const th = Art.buildTheme(this, name); this.theme = th;
+    const th = Art.buildTheme(this, name === "heaven" ? "aurora_peaks" : name); this.theme = th;
     this.themeObjs.forEach((o) => o.destroy()); this.themeObjs = [];
+    if (this.stage3d) { Stage3D.setTheme(name, variant); this.accent = Phaser.Display.Color.HexStringToColor(th.accent).color; this.layers = []; this.fogs = []; this.drifts = []; this.birds = []; this.fogT = 0; return; }
     const add = (o) => (this.themeObjs.push(o), o);
     add(this.add.image(0, 0, th.sky).setOrigin(0).setScrollFactor(0).setDepth(0));
     this.layers = th.layers.map((L) => ({ f: L.f, o: add(this.add.tileSprite(0, Art.LAYER_BOTTOM - L.h, W, L.h, L.key).setOrigin(0).setScrollFactor(0).setDepth(L.d)) }));
@@ -110,7 +115,7 @@ class World extends Phaser.Scene {
     this.mode = "title"; this.setTheme("neon_grid"); this.clearLevel(); this.camX = 0; this.heroVisible(true); this.control = false;
   }
 
-  clearLevel() { this.entities.forEach((e) => e.root.destroy()); this.entities = []; this.orbs.forEach((o) => o.g.destroy()); this.orbs = []; if (this.exit) { this.exit.destroy(); this.exit = null; } this.prompt.setVisible(false); }
+  clearLevel() { this.divine = false; if (this.stage3d) Stage3D.clear(this); this.entities.forEach((e) => e.root.destroy()); this.entities = []; this.orbs.forEach((o) => o.g.destroy()); this.orbs = []; if (this.exit) { this.exit.destroy(); this.exit = null; } this.prompt.setVisible(false); }
 
   build(ch) {
     this.mode = "play"; this.setTheme(ch.theme.background, ch.theme.variant != null ? ch.theme.variant : (G.chapterIdx || 0) >= 6 ? 1 : 0); this.clearLevel(); this.chapter = ch;
@@ -164,22 +169,23 @@ class World extends Phaser.Scene {
       e.verb = "Play " + ARCADE_INFO[s.type].name; e.top = 400; e.stopX = x - 140; e.upd = (dt, t) => gl.setAlpha(0.28 + 0.14 * Math.sin(t * 0.005));
       add(this.label(root, (s.title || ARCADE_INFO[s.type].name).toUpperCase(), -345));
     } else {
-      const kind = s.type === "final_boss" ? "doom" : s.boss.kind || "enforcer", sc = { enforcer: 1.5, colossus: 1.75, overlord: 1.9, doom: 1.85 }[kind] || 1.3, rig = People.make(this, kind, sc);
+      const kind = s.type === "final_boss" ? "sorcerer" : s.boss.kind || "enforcer", sc = { enforcer: 1.5, colossus: 1.75, overlord: 1.9, sorcerer: 1.95 }[kind] || 1.3, rig = People.make(this, kind, sc);
       rig.root.setScale(-sc, sc); add(rig.root); rig.guard = true; e.rig = rig; e.heavy = kind === "colossus"; e.sc = sc;
       e.c = { root: rig.root, update: (dt, t) => rig.update(dt, t, {}), flash: () => rig.flash(), robot: rig };
       e.upd = (dt, t) => rig.update(dt, t, {}); e.auto = true; e.stopX = x - 470; e.top = 175 * sc + 60; e.boss = true;
-      add(this.label(root, s.boss.name.toUpperCase(), -(175 * sc + 30), "#ff3b5c"));
+      add(this.label(root, s.boss.name.toUpperCase(), -((s.type === "final_boss" ? 208 : 175) * sc + 30), s.type === "final_boss" ? "#ffffff" : "#ff3b5c"));
     }
+    if (this.stage3d) Stage3D.station(this, e);
     return e;
   }
   makeExit(x) {
     const root = this.add.container(x, GROUND + 6).setDepth(9);
     const a = this.add.image(0, -170, "swirl").setBlendMode(Phaser.BlendModes.ADD).setScale(1.1), b = this.add.image(0, -170, "swirl").setBlendMode(Phaser.BlendModes.ADD).setScale(0.7).setFlipX(true);
     const t = this.label(root, "NEXT ZONE", -330); root.add([a, b, t]); this.exit = root;
-    this.tweens.add({ targets: [a, b], rotation: { from: 0, to: Math.PI * 2 }, duration: 5000, repeat: -1 });
+    this.tweens.add({ targets: [a, b], rotation: { from: 0, to: Math.PI * 2 }, duration: 5000, repeat: -1 }); if (this.stage3d) Stage3D.exit(this, x);
   }
   makeOrbs(n) {
-    const make = (x, y) => { const g = this.add.container(x, y).setDepth(11); g.add([this.add.image(0, 0, "spark").setBlendMode(Phaser.BlendModes.ADD).setTint(NEON_HEX).setScale(1.3), this.add.image(0, 0, "gem").setScale(0.34)]); this.orbs.push({ g, x, y, got: false, ph: Math.random() * 6 }); };
+    const make = (x, y) => { const g = this.add.container(x, y).setDepth(11); g.add([this.add.image(0, 0, "spark").setBlendMode(Phaser.BlendModes.ADD).setTint(NEON_HEX).setScale(1.3), this.add.image(0, 0, "gem").setScale(0.34)]); this.orbs.push({ g, x, y, got: false, ph: Math.random() * 6 }); if (this.stage3d) Stage3D.orb(this, this.orbs[this.orbs.length - 1]); };
     for (let i = -1; i < n; i++) {
       const base = FIRST + i * SPACING + 330, arc = i % 2 === 0;
       for (let j = 0; j < 5; j++) { const x = base + j * 78; make(x, GROUND - (arc ? 70 + Math.sin((j / 4) * Math.PI) * 120 : 70)); }
@@ -232,6 +238,10 @@ class World extends Phaser.Scene {
 
   // ---- main loop ----
   update(time, delta) {
+    this.tickWorld(time, delta);
+    if (this.stage3d) Stage3D.sync(this, delta, this.fighting ? { sway: this.divine ? 1.3 : 0.7, lookY: this.divine ? -0.5 : 0 } : this.mode === "title" ? { sway: 1, lookY: -0.4 } : {});
+  }
+  tickWorld(time, delta) {
     this.perfT = (this.perfT || 0) + delta;                    // auto quality: 3 slow seconds in a row switch the bloom off
     if (this.perfT > 1000) { this.perfT = 0; this.warm = (this.warm || 0) + 1; if (this.warm > 6 && !document.hidden) this.slow = this.game.loop.actualFps < 45 ? (this.slow || 0) + 1 : 0; if (this.slow >= 3 && !Art.LOW) { Art.LOW = true; this.cameras.main.postFX.clear(); } }
     const dt = this.frozen ? 0 : Math.min(delta / 1000, 0.05) * (this.tscale || 1), k = this.k;
@@ -347,13 +357,14 @@ async function playTest(scene, ent) {
 async function fightBoss(scene, ent, questions, passRatio, label) {
   G.shield = enchanted("aegis") ? 1 : 0;
   const s = ent.s, n = questions.length, need = Math.ceil(n * passRatio);
+  if (label === "Final boss") await Sorcerer.enter(scene, ent);
   await UI.chapterCard({ kicker: label, title: s.boss.name, sub: `Answer ${need} of ${n} correctly to win`, boss: true });
   for (;;) {
     const qs = UI.shuffle(questions); let right = 0, fainted = false; G.hp = G.maxHp; refreshHud(); Fight.begin(scene, ent);
     for (let i = 0; i < n; i++) {
       UI.bossBar(true, { name: s.boss.name, pct: ((n - right) / n) * 100, left: `Question ${i + 1} / ${n}`, right: `Need ${need} correct` });
       const r = await UI.ask(qs[i], { explain: A().explainAlways, dock: true, eliminate: enchanted("insight") ? 1 : 0, counter: `${label} // question ${i + 1} of ${n}` });
-      if (r.correct) { right++; gain(15); UI.bossBar(true, { name: s.boss.name, pct: ((n - right) / n) * 100, left: `Question ${i + 1} / ${n}`, right: `Need ${need} correct` }); await Fight.heroAttack(scene, ent); }
+      if (r.correct) { right++; gain(15); UI.bossBar(true, { name: s.boss.name, pct: ((n - right) / n) * 100, left: `Question ${i + 1} / ${n}`, right: `Need ${need} correct` }); await Fight.heroAttack(scene, ent); if (label === "Final boss") await Sorcerer.phase(scene, ent, right / need); }
       else {
         const out = hurt(scene, r.conceptId, true); await Fight.enemyAttack(scene, ent);
         if (label !== "Final boss" && out) { fainted = true; break; }                 // the final exam always runs all 20 questions; the result comes at the end
@@ -424,12 +435,13 @@ function pauseGame() {
   const box = document.createElement("div"); box.id = "pausebox";
   box.innerHTML = `<div class="pb"><div class="k">PAUSED</div><h1>${UI.esc(G.ch ? G.ch.title : "ARCANA")}</h1><p class="muted">Your progress is saved to this step of the chapter. You can come back any time.</p>
     <button class="btn primary" data-p="resume">Resume</button><button class="btn" data-p="lobby">Save and exit to lobby</button>
-    <button class="btn" data-p="music">Music: ${Sound.musicLevel()}</button><button class="btn" data-p="full">${document.fullscreenElement ? "Exit full screen" : "Full screen"}</button><button class="btn" data-p="sound">${Sound.isMuted() ? "All sound: off" : "All sound: on"}</button><button class="btn" data-p="close">Save and close the game</button></div>`;
+    <button class="btn" data-p="music">Music: ${Sound.musicLevel()}</button><button class="btn" data-p="full">${document.fullscreenElement ? "Exit full screen" : "Full screen"}</button><button class="btn" data-p="sound">${Sound.isMuted() ? "All sound: off" : "All sound: on"}</button><button class="btn" data-p="view">Graphics: ${window.Stage3D ? "3D" : "2D"}</button><button class="btn" data-p="close">Save and close the game</button></div>`;
   document.getElementById("frame").appendChild(box);
   const resume = () => { box.remove(); pausedNow = false; active.forEach((k) => g.scene.resume(k)); Sound.resume(); };
   box.onclick = (e) => {
     const b = e.target.closest("[data-p]"); if (!b) return;
     if (b.dataset.p === "resume") resume();
+    else if (b.dataset.p === "view") { saveSpot(); localStorage.setItem("arcana_view", window.Stage3D ? "2d" : "3d"); Track.flush().then(() => location.reload()); }
     else if (b.dataset.p === "sound") { const m = Sound.toggle(); b.textContent = m ? "All sound: off" : "All sound: on"; }
     else if (b.dataset.p === "music") { b.textContent = "Music: " + Sound.nextMusicLevel(); }
     else if (b.dataset.p === "full") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); setTimeout(() => (b.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"), 300); }
@@ -557,7 +569,7 @@ async function waitFor(ready, label) {
   UI.hide(); await UI.sleep(250);
 }
 const ensureChapter = async (i) => { if (!SCRIPT.chapters[i]) await waitFor((j) => !!SCRIPT.chapters[i], `Chapter ${i + 1} is still being written`); return SCRIPT.chapters[i]; };
-const ensureDone = () => waitFor((j) => j.status === "done", "Dr Doom is getting ready");
+const ensureDone = () => waitFor((j) => j.status === "done", "The Sorcerer is waking");
 
 async function main(scene) {
   scene.startTitle();
@@ -596,7 +608,7 @@ async function main(scene) {
   for (let i = c0; i <= total; i++) {
     let ch;
     if (i < total) ch = await ensureChapter(i);
-    else { await ensureDone(); const fb = SCRIPT.finalBoss; ch = { id: "final", title: fb.title, goal: fb.goal, theme: fb.theme, concepts: [], scenes: [{ type: "final_boss", id: "fin", boss: { ...fb.boss, name: "Dr Doom", kind: "doom" }, count: fb.count, passMarkRatio: fb.passMarkRatio }] }; }
+    else { await ensureDone(); const fb = SCRIPT.finalBoss; ch = { id: "final", title: fb.title, goal: "Rise above the clouds and face the Sorcerer with everything you have learned", theme: { background: "heaven" }, concepts: [], scenes: [{ type: "final_boss", id: "fin", boss: { ...fb.boss, name: "The Sorcerer", kind: "sorcerer", fight: "magic" }, count: fb.count, passMarkRatio: fb.passMarkRatio }] }; }
     await playChapter(scene, ch, i, total + 1, i === c0 ? +qp.get("at") || Math.min(savedSpot(i), Math.max(0, (ch.scenes || []).length - 1)) : 0);
     await Track.progress(i + 1, i === total);
   }
@@ -627,7 +639,8 @@ if (matchMedia("(pointer: coarse)").matches) {
 (async () => {
   try { await Promise.race([Promise.all([document.fonts.load('900 20px Orbitron'), document.fonts.load('700 20px Rajdhani')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
   try { await Promise.race([loadHero(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}   // the ranger's suit and trim
-  const game = new Phaser.Game({ type: Phaser.AUTO, parent: "game", width: Math.round(W * Art.RS), height: Math.round(H * Art.RS), backgroundColor: "#000", scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [World, MazeScene, ShooterScene, SnakeScene, HillScene], render: { antialias: true, antialiasGL: !Art.LOW, powerPreference: "high-performance" }, fps: { target: 60, limit: 60, smoothStep: true }, disableContextMenu: true });
+  const in3d = await (window.Stage3DReady || false);
+  const game = new Phaser.Game({ transparent: !!in3d, type: Phaser.AUTO, parent: "game", width: Math.round(W * Art.RS), height: Math.round(H * Art.RS), backgroundColor: "#000", scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [World, MazeScene, ShooterScene, SnakeScene, HillScene], render: { antialias: true, antialiasGL: !Art.LOW, powerPreference: "high-performance" }, fps: { target: 60, limit: 60, smoothStep: true }, disableContextMenu: true });
   window.__arcana = { game, G, V };
   // fill the whole screen: on wide screens the picture covers edge to edge (a sliver of sky and under-ground is trimmed);
   // narrower screens and the mini-games show the full picture so nothing important is ever cut

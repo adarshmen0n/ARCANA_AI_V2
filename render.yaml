@@ -1,9 +1,10 @@
-# Render Blueprint: one web service running the Arcana server (student dashboard + game + API). Free plan disk is ephemeral.
+# The TEST version of Arcana V2: its own repository (ARCANA_AI_V2), web address and database, so the live game is never touched.
 services:
   - type: web
-    name: arcana-ai
+    name: arcana-ai-v2-test
     runtime: python
     plan: free
+    branch: main
     buildCommand: pip install -r requirements.txt
     startCommand: python server/server.py
     healthCheckPath: /api/status
@@ -12,30 +13,17 @@ services:
         value: "3.12.7"
       - key: ARCANA_HOSTED
         value: "1"
-      - key: ARCANA_MAX_GAMES_PER_DAY
-        value: "0"
-      # Secrets: paste these in the Render dashboard (they are not stored in the repo).
+      - key: ARCANA_HOME
+        value: /v2/
+      # Films, 3D models and pictures come from GitHub Pages (this repository, branch main), because this plan includes only 5 GB of downloads a month
+      - key: ARCANA_MEDIA
+        value: https://adarshmen0n.github.io/ARCANA_AI_V2/arcana
+      # Secrets: typed in the Render dashboard, never stored here. DATABASE_URL must be a NEW Neon database, not the live one.
+      - key: DATABASE_URL
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: OPENROUTER_API_KEY
-        sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: DATABASE_URL
-        sync: false
-      - key: ADMIN_EMAILS
-        sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
-        sync: false
-      - key: MAIL_FROM
         sync: false

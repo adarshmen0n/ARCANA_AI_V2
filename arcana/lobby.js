@@ -6,12 +6,13 @@ const Lobby = (() => {
   class LobbyScene extends Phaser.Scene {
     constructor() { super("lobby"); }
     create() {
-      sc = this; this.camX = 0; this.objs = []; this.layers = []; this.timer = 2.2; this.busy = false; this.heroX = this.targetX = W * (innerWidth < 900 ? 0.5 : 0.6);   // phones: the ranger stands in the middle of the top banner
+      sc = this; this.camX = 0; this.objs = []; this.layers = []; this.timer = 2.2; this.busy = false; this.heroX = this.targetX = W * (innerWidth < 900 ? 0.5 : 0.6); if (window.Stage3D) { this.stage3d = Stage3D.attach(this); this.plat = Stage3D.lobby(this); }   // phones: the ranger stands in the middle of the top banner
       People.props(this);
       this.applyTheme(want.theme); this.applyHero(want.gender);
-      this.cameras.main.postFX && this.renderer.type === Phaser.WEBGL && !Art.LOW && (this.cameras.main.postFX.addVignette(0.5, 0.5, 0.95, 0.35), this.cameras.main.postFX.addBloom(0xffffff, 1, 1, 1.0, 0.6, 4));
+      this.stage3d || this.cameras.main.postFX && this.renderer.type === Phaser.WEBGL && !Art.LOW && (this.cameras.main.postFX.addVignette(0.5, 0.5, 0.95, 0.35), this.cameras.main.postFX.addBloom(0xffffff, 1, 1, 1.0, 0.6, 4));
     }
     applyTheme(name) {
+      if (this.stage3d) { Stage3D.setTheme(name, 0); return; }
       const th = Art.buildTheme(this, name); this.objs.forEach((o) => o.destroy()); this.objs = []; this.layers = [];
       const add = (o) => (this.objs.push(o), o);
       add(this.add.image(0, 0, th.sky).setOrigin(0).setDepth(0));
@@ -44,24 +45,25 @@ const Lobby = (() => {
       this.busy = false; this.timer = 3.5 + Math.random() * 3;
     }
     update(time, delta) {
-      const dt = Math.min(delta / 1000, 0.05); this.camX += 16 * dt;
+      const dt = Math.min(delta / 1000, 0.05); this.camX += 16 * dt; const off = this.stage3d ? (this.cameras.main.scrollX = this.camX) : 0;
       for (const L of this.layers) L.o.tilePositionX = this.camX * L.f + (L.speed ? time * 0.001 * L.speed : 0);
       (this.fogs || []).forEach((f, i) => (f.tilePositionX = this.camX * (0.4 + i * 0.5) + time * 0.004 * (i ? -1 : 1)));
       if (this.rig) {
         this.heroX += (this.targetX - this.heroX) * Math.min(1, dt * 3);
-        this.rig.root.setPosition(this.heroX, GROUND + 6).setScale(-this.rig.scale, this.rig.scale); this.rig.update(dt, time, { vx: 0, vy: 0, grounded: true });
+        this.rig.root.setPosition(this.heroX + off, GROUND + (this.stage3d ? -6 : 6)).setScale(-this.rig.scale, this.rig.scale); this.rig.update(dt, time, { vx: 0, vy: 0, grounded: true });
         this.timer -= dt; if (this.timer <= 0 && !this.busy) this.demo();
       }
+      if (this.stage3d) { this.hx = this.heroX + off; this.plat.move(this.hx); Stage3D.sync(this, delta, { sway: 0.4 }); }
     }
   }
 
   function start(parent, opts) {
     want = { ...want, ...opts };
     if (game) { sc && (sc.applyHero(want.gender)); return; }
-    game = new Phaser.Game({ type: Phaser.AUTO, parent, width: W, height: H, transparent: false, backgroundColor: "#020503", scale: { mode: Phaser.Scale.ENVELOP, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [LobbyScene], render: { antialias: true, antialiasGL: !Art.LOW, powerPreference: Art.LOW ? "low-power" : "default" }, fps: { target: Art.LOW ? 30 : 60, limit: Art.LOW ? 30 : 60 }, audio: { noAudio: true } });
+    game = new Phaser.Game({ type: Phaser.AUTO, parent, width: W, height: H, transparent: !!window.Stage3D, backgroundColor: window.Stage3D ? undefined : "#020503", scale: { mode: Phaser.Scale.ENVELOP, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [LobbyScene], render: { antialias: true, antialiasGL: !Art.LOW, powerPreference: Art.LOW ? "low-power" : "default" }, fps: { target: Art.LOW ? 30 : 60, limit: Art.LOW ? 30 : 60 }, audio: { noAudio: true } });
   }
   function celebrate() {                                   // level up / reward: burst of light and a victory pose
-    if (!sc || !sc.rig) return; const s = sc, x = s.heroX, y = GROUND - 120, col = Phaser.Display.Color.HexStringToColor(People.SPECS.hero_m.glow || "#39ff14").color;
+    if (!sc || !sc.rig) return; const s = sc, x = s.heroX + s.cameras.main.scrollX, y = GROUND - 120, col = Phaser.Display.Color.HexStringToColor(People.SPECS.hero_m.glow || "#39ff14").color;
     const p = s.add.particles(0, 0, "spark", { lifespan: 1400, speed: { min: 120, max: 520 }, scale: { start: 0.9, end: 0 }, alpha: { start: 1, end: 0 }, blendMode: "ADD", tint: [col, 0xffffff, 0xffd36a], emitting: false }).setDepth(30);
     p.explode(90, x, y); setTimeout(() => p.explode(60, x, y - 60), 250); setTimeout(() => p.destroy(), 2200);
     const ring = s.add.circle(x, GROUND + 6, 30).setStrokeStyle(6, col, 1).setDepth(9); s.tweens.add({ targets: ring, scaleX: 9, scaleY: 1.6, alpha: 0, duration: 900, onComplete: () => ring.destroy() });
@@ -75,7 +77,7 @@ const Lobby = (() => {
   function setLook(look) { want.look = look; if (sc) sc.applyHero(want.gender); }
   function side(x) { if (sc) sc.targetX = x * W; }        // slide the hero left/right (0..1) so panels never cover them
   function setGender(g) { want.gender = g; if (sc) sc.applyHero(g); }
-  function stop() { if (game) { game.destroy(true); game = null; sc = null; } }
+  function stop() { if (game) { game.destroy(true); game = null; sc = null; if (window.Stage3D) Stage3D.detach(); } }
   return { start, side, setGender, setLook, celebrate, pause, stop, get ready() { return !!sc; }, get game() { return game; } };
 })();
 window.Lobby = Lobby;

@@ -31,7 +31,7 @@ function authView(msg = "", startMode = "login") {
     if (!$("#bg")) { app.innerHTML = `<div class="landing"><canvas id="bg"></canvas><section class="intro"><div class="logoline"><span>ARCANA</span><b>AI</b></div><h2 class="tag">Turn your notes into <em id="rot">a game</em></h2>
       <p class="muted">Upload your own study material. ARCANA builds a playable adventure from it, learns how you study, and draws a roadmap of what to learn next.</p>
       <div class="steps"><div><i>1</i><b>Upload</b><span>PDF, notes or text</span></div><div><i>2</i><b>Play</b><span>fight, solve, explore</span></div><div><i>3</i><b>Adapt</b><span>your own difficulty</span></div><div><i>4</i><b>Master</b><span>roadmap to the boss</span></div></div>
-      <p class="by">Created by <b>Adarsh Menon</b></p></section><div id="authbox"></div></div>`; startIntro(); }
+      <p class="by">Created by <b>Adarsh Menon</b></p></section><div id="authbox"></div></div>`; startIntro(); landing3D(); }
     const reg = mode === "register";
     $("#authbox").innerHTML = forgot ? `<div class="card auth"><h1>Reset password</h1><p class="muted">Enter your account email and we will send you a link to choose a new password.</p>
       <form id="ff"><label>Email<input name="email" type="email" autocomplete="email" required></label><div id="e"></div><button class="primary" style="width:100%">Send reset link</button></form>
@@ -251,11 +251,22 @@ document.addEventListener("pointerover", (e) => { const t = e.target.closest && 
 document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".gbtn,#nav button,.eq,.qm")) blip(380, 0.07, 0.03); });
 
 function loadScript(src) { return new Promise((res, rej) => { const el = document.createElement("script"); el.src = /^https?:/.test(src) ? src : src + "?v=" + (window.ARCANA_BUILD || Date.now()); el.onload = res; el.onerror = rej; document.head.appendChild(el); }); }
+async function load3D() {                                      // the 3D engine; false = keep the 2D picture (old device, or the player chose 2D)
+  if (window.Stage3D) return true; try { if (localStorage.getItem("arcana_view") === "2d" || !document.createElement("canvas").getContext("webgl2")) return false; await import("./stage3d.js"); return true; } catch (e) { console.warn("3D unavailable", e); return false; }
+}
+async function landing3D() {                                   // signed-out page: the ranger faces the Sorcerer above the clouds
+  try {
+    if (!window.ArtReady && typeof People === "undefined") { window.ArtReady = (async () => { for (const s of ["art-env.js", "art-people.js"]) await loadScript(s); })(); } await window.ArtReady; const cv = $("#bg"); if (!cv || cv.tagName !== "CANVAS" || !(await load3D()) || !document.body.contains(cv)) return;
+    const d = document.createElement("div"); d.id = "bg"; cv.replaceWith(d); d.parentNode.classList.add("in3d"); const P = People.SPECS, G = { bx: 0, by: 0, br: 0.05, sx: 1, tr: 0.07, hd: 0, fS: -0.55, fE: -1.55, bS: -0.35, bE: -1.85, fH: -0.22, fK: 0.4, bH: 0.28, bK: 0.22 };
+    Stage3D.backdrop(d, "heaven", [{ id: "sorcerer", spec: P.sorcerer, x: 660, y: 0.5, z: -0.6, scale: 2.35, left: true, power: 0.6, glow: 1, pose: { ...G, br: 0, fS: -1.1, fE: -0.5, bS: 0.7, bE: -0.4, fH: -0.05, fK: 0.12, bH: 0.12, bK: 0.2 } }]);
+  } catch (e) { console.warn("3D landing unavailable", e); }
+}
 async function startStage() {
   document.body.classList.add("hub"); if (!$("#stagebg")) { const d = document.createElement("div"); d.id = "stagebg"; document.body.prepend(d); }
   const node = S.rm && S.rm.games.map((g) => g.nodes.find((n) => n.status === "current")).find(Boolean), theme = (node && node.theme && node.theme.background) || "neon_grid";
   try {
-    if (!window.Lobby) { for (const src of ["https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js", "art-env.js", "art-people.js", "lobby.js"]) await loadScript(src); }
+    if (!window.Lobby) { for (const src of ["https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js", ...(window.ArtReady || typeof People !== "undefined" ? [] : ["art-env.js", "art-people.js"]), "lobby.js"]) await loadScript(src); }
+    await load3D();
     Lobby.start("stagebg", { theme, gender: S.user.gender, look: S.rw && S.rw.look });
   } catch (e) { /* the lobby works without the animated stage */ }
 }

@@ -191,7 +191,7 @@ class AnthropicProvider(Provider):
             blocks.append({"type": "text", "text": doc, "cache_control": {"type": "ephemeral"}})
         try:
             r = self.client().messages.create(model=self.model, max_tokens=max_tokens, system=blocks, messages=[{"role": "user", "content": user}],
-                                              output_config={"effort": effort or self.effort, "format": {"type": "json_schema", "schema": schema}})
+                                              output_config={"effort": "medium" if effort == "think" else effort or self.effort, "format": {"type": "json_schema", "schema": schema}})
         except (anthropic.APIError,) as e:
             self._errors(e)
         u = r.usage
@@ -469,7 +469,7 @@ class CompatProvider(Provider):
         for attempt in range(2):
             body = {"model": model, "messages": msgs, "temperature": 0.4, "max_tokens": min(max_tokens, self.out_cap)}
             if self.name.startswith("gemini") and not getattr(self, "no_reason", False):
-                body["reasoning_effort"] = "low"          # newer Gemini models think first; keep that short so the answer is not cut off
+                body["reasoning_effort"] = "medium" if effort == "think" else "low"          # newer Gemini models think first; keep that short so the answer is not cut off
             if self.name.startswith("openrouter"):
                 body["reasoning"] = {"effort": "low", "exclude": True}
             if self.json_mode and not self.no_json:
@@ -681,4 +681,14 @@ def transcribe(data: bytes, mime: str, *, tally=None, log=None) -> str:
     need = "pdf" if mime == "application/pdf" else "vision"
     if not any(getattr(p, need, False) and p.dead is None for p in PROVIDERS):
         raise LLMError("This file is scanned pages or pictures, and reading those needs a Gemini, Groq, OpenAI or Claude key on the server." )
-    return _route(lambda p: p.transcribe(data, mime, tally), 0, need=need, log=log)
+    chunks = [data]
+    if need == "pdf":                                            # one answer cannot hold a long scan (its end was cut off), so read it a few pages at a time
+        try:
+            import ingest
+            from pypdf import PdfReader
+            n = len(PdfReader(io.BytesIO(data)).pages)
+            if n > 6:
+                chunks = [ingest.pdf_pages(data, range(k, min(n, k + 6))) for k in range(0, n, 6)]
+        except Exception:
+            chunks = [data]
+    return "\n\n".join(_route(lambda p, c=c: p.transcribe(c, mime, tally), 0, need=need, log=log) for c in chunks)

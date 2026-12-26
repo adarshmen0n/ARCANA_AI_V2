@@ -1,0 +1,6 @@
+Human movement: made from recordings in the Carnegie Mellon University motion capture database, mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217. BVH conversion by Bruce Hahne (cgspeed.com).
+Human model, clothes and hair: MakeHuman / MPFB community assets (CC0).
+
+City people: made with MPFB / MakeHuman (CC0 parts only), moved by the same CMU recordings as the hero.
+City buildings, roads, cars, street furniture and materials: made for ARCANA, no outside files.

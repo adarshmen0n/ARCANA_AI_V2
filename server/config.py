@@ -9,6 +9,9 @@ HOSTED = os.environ.get("ARCANA_HOSTED", "").lower() in ("1", "true", "yes")    
 MAX_GAMES_PER_DAY = int(os.environ.get("ARCANA_MAX_GAMES_PER_DAY", "0"))             # optional cap per student per day; 0 = unlimited (the AI router queues and fails over instead)
 SECURE_COOKIE = HOSTED                                                              # cookies need https when hosted
 
+HOME = os.environ.get("ARCANA_HOME", "").strip()                                     # the page that opens at the bare address, such as /v2/. Empty = the first game
+MEDIA = os.environ.get("ARCANA_MEDIA", "").strip().rstrip("/")                          # a free file host with a copy of the arcana/ folder: films, 3D models and pictures come from there, so they do not use up this host's downloads
+STORIES_PER_HOUR = int(os.environ.get("ARCANA_STORIES_PER_HOUR", "40"))              # new AI stories from one internet connection; a class shares one, so not too low
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()                    # enables "Continue with Google" (Google Cloud OAuth web client)
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()                          # postgres://... (Neon, Supabase). Empty = local SQLite file

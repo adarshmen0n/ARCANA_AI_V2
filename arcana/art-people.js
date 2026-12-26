@@ -17,9 +17,9 @@ const People = (() => {
     rival: { gender: "f", skin: "#d6a383", hair: "#0b0b0e", hairStyle: "visor", tail: true, suit: "#331016", suit2: "#100508", plate: "#4d2028", trim: "#ff3b5c", glow: "#ff3b5c", boots: "#0b0507", gloves: "#100508", eye: "#6a1a2a", eyeGlow: "#ff2d4d", pack: "bag", pauldrons: true, spikes: true },
     enforcer: { gender: "m", skin: "#9c6d48", hair: "#140d09", hairStyle: "mask_horn", suit: "#33121a", suit2: "#0e0507", plate: "#5a5f6b", trim: "#ff3b5c", glow: "#ff3b5c", boots: "#140709", gloves: "#26262c", eye: "#3a1a10", eyeGlow: "#ff2d2d", cape: "#4a0b16", pauldrons: true, spikes: true, armored: true, bulk: 1.12 },
     colossus: { gender: "m", skin: "#946a4c", hair: "#0c0c0c", hairStyle: "helm_full", suit: "#3f3a2c", suit2: "#110e08", plate: "#6c727e", trim: "#ffb347", glow: "#ffb347", boots: "#16130c", gloves: "#322e25", eye: "#3a2a1c", eyeGlow: "#ff7a1a", pauldrons: true, spikes: true, bulk: 1.5, armored: true },
-    doom: { gender: "m", doom: true, skin: "#9ea7b1", hair: "#0d2a13", hairStyle: "iron_hood", hood: "#249a3c", hood2: "#0b3a17", suit: "#9aa4ae", suit2: "#3b4249", plate: "#c9d0d7",
-      tunic: "#25913a", tunic2: "#0d3f18", trim: "#e0b437", glow: "#4ade80", boots: "#a1aab3", gloves: "#b7bfc7", eye: "#050505", eyeGlow: "#ffc93a",
-      cape: "#1f8a34", armored: true, bulk: 1.2 },   // final villain: scowling iron mask, green hooded tunic and cape, gold medallions and chain, silver plate armour
+    sorcerer: { gender: "m", doom: true, skin: "#eef1f6", hair: "#ffffff", hairStyle: "iron_hood", hood: "#ffffff", hood2: "#b4bfd4", suit: "#f2f5fa", suit2: "#c3ccdb", plate: "#f6f8fc",
+      tunic: "#ffffff", tunic2: "#bcc7da", trim: "#e6ebf5", glow: "#dbe8ff", boots: "#eef2f8", gloves: "#f4f6fb", eye: "#050505", eyeGlow: "#cfe4ff",
+      cape: "#ffffff", armored: true, bulk: 1.2 },   // the final boss, the Sorcerer: hood, scowling mask, tunic, cape, medallions and plate armour, all in white
     overlord: { gender: "m", skin: "#b8a8bd", hair: "#0a0610", hairStyle: "crown", suit: "#1e1029", suit2: "#08040d", plate: "#331f4a", trim: "#ffd36a", glow: "#d946ef", boots: "#08040d", gloves: "#160d20", eye: "#d946ef", eyeGlow: "#e04dff", cape: "#240b33", robe: true, robeColor: "#22102e", robe2: "#07030a", halo: true, armored: true, spikes: true },
   };
 
@@ -42,6 +42,7 @@ const People = (() => {
     victory: [K_(0.25, { fS: -3.05, fE: -0.15, br: -0.05, by: -4, bS: -0.2 }), "stay"],
   };
   const HELD = {
+    float: { br: -0.08, tr: -0.12, hd: 0.1, fS: -1.9, fE: -0.35, bS: 1.5, bE: 0.35, fH: -0.12, fK: 0.3, bH: 0.2, bK: 0.45 },   // the Sorcerer rising, arms open
     dash: { br: 0.38, tr: 0.2, bx: 8, fS: -1.3, fE: -0.6, bS: 1.0, bE: -0.5, fH: -1.1, fK: 0.5, bH: 1.0, bK: 0.9 },
     back: { br: -0.14, tr: -0.1, fH: 0.2, bH: -0.3, fK: 0.3, fS: -0.3, fE: -1.8 },
     air: { br: 0.1, fS: -1.2, fE: -1.0, bS: 0.6, bE: -0.6, fH: -0.9, fK: 1.1, bH: 0.5, bK: 0.9 },
@@ -211,18 +212,18 @@ const People = (() => {
     c.restore();
     c.fillStyle = cloth(c, 18, 0, 50, 0, mix(S.tunic, "#000000", 0.15), S.tunic2);                                   // high stand-up collar
     c.beginPath(); c.moveTo(20, 15); c.lineTo(22, 1); c.quadraticCurveTo(34, -2, 46, 1); c.lineTo(48, 15); c.quadraticCurveTo(34, 10, 20, 15); c.closePath(); c.fill(); edge(c, 0.8);
-    const chain = (dy, w) => { c.strokeStyle = mix(S.trim, "#5a3b00", 0.35); c.lineWidth = w + 1.5; c.beginPath(); c.moveTo(7, 15); c.quadraticCurveTo(34, 32 + dy, 61, 15); c.stroke();
+    const chain = (dy, w) => { c.strokeStyle = mix(S.trim, "#6a7488", 0.4); c.lineWidth = w + 1.5; c.beginPath(); c.moveTo(7, 15); c.quadraticCurveTo(34, 32 + dy, 61, 15); c.stroke();
       c.strokeStyle = S.trim; c.lineWidth = w; c.beginPath(); c.moveTo(7, 15); c.quadraticCurveTo(34, 32 + dy, 61, 15); c.stroke();
-      c.fillStyle = "rgba(255,248,210,.85)"; for (let k = 1; k < 10; k++) { const t = k / 10, x = (1 - t) * (1 - t) * 7 + 2 * (1 - t) * t * 34 + t * t * 61, y = (1 - t) * (1 - t) * 15 + 2 * (1 - t) * t * (32 + dy) + t * t * 15; c.beginPath(); c.arc(x, y - 0.6, 0.8, 0, 6.28); c.fill(); } };
+      c.fillStyle = "rgba(255,255,255,.9)"; for (let k = 1; k < 10; k++) { const t = k / 10, x = (1 - t) * (1 - t) * 7 + 2 * (1 - t) * t * 34 + t * t * 61, y = (1 - t) * (1 - t) * 15 + 2 * (1 - t) * t * (32 + dy) + t * t * 15; c.beginPath(); c.arc(x, y - 0.6, 0.8, 0, 6.28); c.fill(); } };
     chain(0, 2.6); chain(5, 2.2);                                                                                      // thick layered gold chain
     for (const x of [7, 61]) {                                                                                         // gold medallions where the chain meets the shoulders
-      c.fillStyle = lg(c, x - 7, 8, x + 7, 22, [[0, "#fff1b0"], [0.45, S.trim], [1, "#7a5200"]]); c.beginPath(); c.arc(x, 15, 7, 0, 6.28); c.fill(); edge(c, 0.85);
-      c.strokeStyle = "rgba(90,60,0,.8)"; c.lineWidth = 1; c.beginPath(); c.arc(x, 15, 4.4, 0, 6.28); c.stroke();
+      c.fillStyle = lg(c, x - 7, 8, x + 7, 22, [[0, "#ffffff"], [0.45, S.trim], [1, "#98a3b8"]]); c.beginPath(); c.arc(x, 15, 7, 0, 6.28); c.fill(); edge(c, 0.85);
+      c.strokeStyle = "rgba(110,122,146,.8)"; c.lineWidth = 1; c.beginPath(); c.arc(x, 15, 4.4, 0, 6.28); c.stroke();
       c.fillStyle = "rgba(255,255,255,.75)"; c.beginPath(); c.arc(x - 2, 12.5, 1.6, 0, 6.28); c.fill();
     }
-    c.fillStyle = lg(c, 0, 53, 0, 65, [[0, "#4a5056"], [0.5, "#2b2f33"], [1, "#0f1113"]]); c.fillRect(wa - 3, 53, W - 2 * wa + 6, 12); edge(c, 0.8);   // dark utility belt
-    c.fillStyle = "#08090a"; c.fillRect(wa - 3, 57.5, W - 2 * wa + 6, 3);
-    c.fillStyle = lg(c, 0, 52, 0, 66, [[0, "#fff1b0"], [0.5, S.trim], [1, "#7a5200"]]);                               // sharp gold geometric trim
+    c.fillStyle = lg(c, 0, 53, 0, 65, [[0, "#ffffff"], [0.5, "#dfe5ef"], [1, "#aab4c6"]]); c.fillRect(wa - 3, 53, W - 2 * wa + 6, 12); edge(c, 0.8);   // dark utility belt
+    c.fillStyle = "#b9c3d4"; c.fillRect(wa - 3, 57.5, W - 2 * wa + 6, 3);
+    c.fillStyle = lg(c, 0, 52, 0, 66, [[0, "#ffffff"], [0.5, S.trim], [1, "#98a3b8"]]);                               // sharp gold geometric trim
     c.beginPath(); c.moveTo(26, 53); c.lineTo(42, 53); c.lineTo(39, 66); c.lineTo(29, 66); c.closePath(); c.fill(); edge(c, 0.8);
     c.fillStyle = "#1a1d20"; c.beginPath(); c.moveTo(30, 56); c.lineTo(38, 56); c.lineTo(36.5, 63); c.lineTo(31.5, 63); c.closePath(); c.fill();
     c.fillStyle = S.trim; for (const x of [wa, W - wa - 6]) { c.beginPath(); c.moveTo(x, 54); c.lineTo(x + 6, 54); c.lineTo(x + 3, 58); c.closePath(); c.fill(); }
@@ -390,7 +391,7 @@ const People = (() => {
       return p;
     }
     const api = {
-      root, id, all, scale,
+      root, id, all, scale, spec: { ...S }, pose: cur, glowV: 0,
       get guard() { return guard; }, set guard(v) { guard = v; },
       hold(name) { held = typeof name === "string" ? HELD[name] : name; }, release() { held = null; },
       snap(p) { frozenSnap = true; Object.assign(cur, merge(baseOf(), p)); apply(); },
@@ -406,7 +407,7 @@ const People = (() => {
       flash() { flashT = 0.1; all.forEach((i) => i.setTintFill(0xffffff)); },
       tintAll(c) { all.forEach((i) => i.setTint(c)); }, clearTint() { all.forEach((i) => i.clearTint()); },
       orbWorld(front = true) { const m = (front ? armF : armB).glowF.getWorldTransformMatrix(); return { x: m.tx, y: m.ty }; },
-      glowPulse(v) { armF.glowF.setAlpha(v).setScale(0.8 + v); armB.glowF.setAlpha(v).setScale(0.8 + v); aura.setAlpha(0.2 + v * 0.35).setScale(4.4 * bulk + v * 2); },
+      glowPulse(v) { api.glowV = v; armF.glowF.setAlpha(v).setScale(0.8 + v); armB.glowF.setAlpha(v).setScale(0.8 + v); aura.setAlpha(0.2 + v * 0.35).setScale(4.4 * bulk + v * 2); },
       update(dt, time, st = {}) {
         t += dt; const vx = st.vx || 0, grounded = st.grounded !== false, vy = st.vy || 0, run = Math.min(1, Math.abs(vx) / 240);
         ph += dt * (6 + 9 * run);
@@ -434,6 +435,7 @@ const People = (() => {
         halo.forEach((h, i) => { h.rotation += dt * (i ? -0.8 : 0.5); h.y = -110 + Math.sin(time * 0.002) * 8; });
       },
     };
+    if (window.Stage3D && scene.stage3d) Stage3D.rig(scene, api);              // 3D view: this skeleton now moves a 3D body
     return api;
   }
 

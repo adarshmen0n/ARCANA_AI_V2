@@ -10,6 +10,7 @@ const hexStr = (n) => "#" + n.toString(16).padStart(6, "0");
 let ARC_BAKE = 0;
 class ArcadeBase extends Phaser.Scene {
   bake(g, depth = 0) {                                       // turn a finished static drawing into one image (cheap to draw every frame on phones)
+    if (this.v3) { g.destroy(); return null; }                // 3D view: arcade3d.js draws the board
     const key = "arcbake" + ++ARC_BAKE;
     g.generateTexture(key, ARC.W, ARC.H); g.destroy();
     this.events.once("shutdown", () => { if (this.textures.exists(key)) this.textures.remove(key); });
@@ -17,6 +18,7 @@ class ArcadeBase extends Phaser.Scene {
   }
   backdrop() {
     if (typeof Art !== "undefined" && Art.RS !== 1) this.cameras.main.setOrigin(0, 0).setZoom(Art.RS);   // phones: smaller canvas, same picture
+    this.v3 = window.Stage3D ? Stage3D.arcade(this) : null; if (this.v3) return;
     const { W, H, G } = ARC, g = this.make.graphics({ add: false });
     g.fillStyle(0x000000, 1).fillRect(0, 0, W, H);
     g.fillGradientStyle(0x001a06, 0x001a06, 0x000000, 0x000000, 0.9).fillRect(0, 0, W, H);
@@ -32,6 +34,7 @@ class ArcadeBase extends Phaser.Scene {
     this.scoreText = this.add.text(kick.x + kick.width + 28, 8, "", { fontFamily: FONT, fontSize: "15px", color: "#39ff14" }).setOrigin(0, 0).setDepth(42);   // top-left, next to the title (the MENU button owns the top-right corner)
   }
   setQuestion(t) {
+    if (this.v3 && !this._out) { this._out = 1; this.outline(...this.children.list.filter((o) => o.type === "Text" && o !== this.qText)); }
     const q = this.qText;
     for (const size of [26, 23, 20, 18, 16]) {             // shrink long questions until they fit in two or three lines
       q.setFontSize(size + "px").setText(t);
@@ -46,6 +49,7 @@ class ArcadeBase extends Phaser.Scene {
     this.tweens.add({ targets: t, alpha: 1, scale: { from: 0.6, to: 1 }, duration: 220, yoyo: false, onComplete: () => this.tweens.add({ targets: t, alpha: 0, delay: ms, duration: 260, onComplete: () => t.destroy() }) });
   }
   burst(x, y, tint, n = 20) {
+    if (this.v3 && this.v3.built) { this.v3.burst(x, y, tint, n); [x, y] = this.v3.screen(this.v3.at(x, y)); }
     if (!this._b) this._b = this.add.particles(0, 0, "spark", { lifespan: 650, speed: { min: 80, max: 320 }, scale: { start: 0.55, end: 0 }, alpha: { start: 1, end: 0 }, blendMode: "ADD", emitting: false, tint: { onEmit: () => this._bt } }).setDepth(40);
     this._bt = tint; this._b.explode(n, x, y);
   }
@@ -55,13 +59,14 @@ class ArcadeBase extends Phaser.Scene {
     this.tweens.add({ targets: t, alpha: 1, duration: 200, onComplete: () => this.tweens.add({ targets: t, alpha: 0, delay: 3800, duration: 400, onComplete: () => t.destroy() }) });
   }
   finish(result) { if (this.finished) return; this.finished = true; this.time.delayedCall(this._learn && this._learn.active ? 2600 : 700, () => this.d.done(result)); }
+  outline(...ts) { if (this.v3) ts.forEach((t) => t.setStroke("#000", 5).setColor("#eaffe0")); }   // words stay readable over the 3D picture
   syncScore() { this.scoreText.setText("SCORE " + String(this.d.getScore()).padStart(5, "0")); }
 }
 
 // ======================================================================= MAZE RUN
 class MazeScene extends ArcadeBase {
   constructor() { super("maze"); }
-  init(d) { this.d = d; this.finished = false; }
+  init(d) { this.d = d; this.finished = false; this._out = this._b = this._learn = null; }
   create() {
     const { W, H, G } = ARC; this.backdrop(); this.header("ARCADE // MAZE RUN", ""); this.T = 40; this.CW = 9; this.CH = 7; this.COLS = 19; this.ROWS = 15; this.ox = 40; this.oy = 110;
     this.k = this.input.keyboard.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT"); this.input.keyboard.addCapture("UP,DOWN,LEFT,RIGHT,SPACE");
@@ -99,7 +104,7 @@ class MazeScene extends ArcadeBase {
     g.lineStyle(3, G, 0.95).strokeRect(this.ox, this.oy, this.COLS * T, this.ROWS * T);
   }
   drawDots() {
-    const g = this.dotG; g.clear(); g.fillStyle(0xb6ff5a, 0.9); this.dots.forEach((k) => { const [x, y] = k.split(",").map(Number); g.fillCircle(this.px(x), this.py(y), 3); });
+    const g = this.dotG; g.clear(); if (this.v3) return; g.fillStyle(0xb6ff5a, 0.9); this.dots.forEach((k) => { const [x, y] = k.split(",").map(Number); g.fillCircle(this.px(x), this.py(y), 3); });
     this.pelletT = 0;
   }
   drawPanel() {
@@ -112,15 +117,15 @@ class MazeScene extends ArcadeBase {
     const q = this.d.questions[this.round]; this.q = q; this.setQuestion(q.prompt);
     const order = arcShuffle(q.options.map((_, i) => i)); this.nodeMap = order.map((oi, n) => ({ letter: ARC_LETTERS[n], text: q.options[oi], correct: oi === q.correctIndex, tile: this.nodeTiles[n], color: ARC_COLORS[n], off: false }));
     this.legend.forEach((t) => t.destroy()); this.legend = [];
-    this.nodeMap.forEach((n, i) => { const y = 168 + i * 80; this.legend.push(this.add.text(880, y, n.letter, { fontFamily: ARC.FONT, fontSize: "30px", fontStyle: "900", color: hexStr(n.color) }), this.add.text(930, y + 2, n.text, { fontFamily: ARC.BODY, fontSize: "21px", fontStyle: "700", color: "#e8ffe0", wordWrap: { width: 290 } })); });
+    this.nodeMap.forEach((n, i) => { const y = 168 + i * 80; this.legend.push(this.add.text(880, y, n.letter, { fontFamily: ARC.FONT, fontSize: "30px", fontStyle: "900", color: hexStr(n.color) }), this.add.text(930, y + 2, n.text, { fontFamily: ARC.BODY, fontSize: "21px", fontStyle: "700", color: "#e8ffe0", wordWrap: { width: 290 } }));  const t = this.legend[this.legend.length - 1]; for (let z = 20; t.height > 74 && z > 13; z--) t.setFontSize(z + "px"); });
     this.pl = { tx: this.start[0], ty: this.start[1], nx: 0, ny: 0, p: 0, moving: false, dir: [0, 0], mouth: 0, inv: 1.2 }; this.want = [0, 0];
     const gh = [0xff3b5c, 0x22d3ee, 0xffb347]; this.ghosts = this.ghostStarts.slice(0, this.d.ghosts || 2).map((s, i) => ({ tx: s[0], ty: s[1], nx: 0, ny: 0, p: 0, moving: false, dir: [0, 0], color: gh[i], start: s, dead: 0, delay: 2 + i * 1.2 }));
     this.fright = 0; this.ready = 1.4; this.banner("READY", "#b6ff5a", 600); this.drawNodes();
   }
   drawNodes() {
     const g = this.nodeG, T = this.T; g.clear();
-    this.nodeMap.forEach((n) => { const x = this.px(n.tile[0]), y = this.py(n.tile[1]); g.fillStyle(n.off ? 0x222222 : n.color, n.off ? 0.4 : 0.25).fillRoundedRect(x - 17, y - 17, 34, 34, 7).lineStyle(3, n.off ? 0x444444 : n.color, 1).strokeRoundedRect(x - 17, y - 17, 34, 34, 7); });
-    (this.nodeLabels || []).forEach((t) => t.destroy()); this.nodeLabels = this.nodeMap.map((n) => this.add.text(this.px(n.tile[0]), this.py(n.tile[1]), n.letter, { fontFamily: ARC.FONT, fontSize: "20px", fontStyle: "900", color: n.off ? "#555" : hexStr(n.color) }).setOrigin(0.5).setDepth(6));
+    if (!this.v3) this.nodeMap.forEach((n) => { const x = this.px(n.tile[0]), y = this.py(n.tile[1]); g.fillStyle(n.off ? 0x222222 : n.color, n.off ? 0.4 : 0.25).fillRoundedRect(x - 17, y - 17, 34, 34, 7).lineStyle(3, n.off ? 0x444444 : n.color, 1).strokeRoundedRect(x - 17, y - 17, 34, 34, 7); });
+    (this.nodeLabels || []).forEach((t) => t.destroy()); this.nodeLabels = this.nodeMap.map((n) => this.add.text(this.px(n.tile[0]), this.py(n.tile[1]), n.letter, { fontFamily: ARC.FONT, fontSize: "20px", fontStyle: "900", color: n.off ? "#555" : this.v3 ? "#ffffff" : hexStr(n.color), stroke: "#000", strokeThickness: this.v3 ? 5 : 0 }).setOrigin(0.5).setDepth(6));
   }
   pos(e) { const f = e.moving ? e.p : 0; return [this.px(e.tx + (e.moving ? (e.nx - e.tx) * f : 0)), this.py(e.ty + (e.moving ? (e.ny - e.ty) * f : 0))]; }
   advance(e, dt, speed, choose, arrive) {
@@ -169,7 +174,7 @@ class MazeScene extends ArcadeBase {
     else { n.off = true; this.wrong++; this.d.onWrong(this.q); Sound.wrong(); this.burst(x, y, 0xff3b5c, 30); this.cameras.main.shake(180, 0.01); this.drawNodes(); }
   }
   render(time) {
-    const g = this.actors; g.clear(); const [px, py] = this.pos(this.pl), r = 15; this.pl.mouth = (Math.sin(time * 0.02) + 1) * 0.5;
+    if (this.v3) return; const g = this.actors; g.clear(); const [px, py] = this.pos(this.pl), r = 15; this.pl.mouth = (Math.sin(time * 0.02) + 1) * 0.5;
     const ang = Math.atan2(this.pl.dir[1] || 0, this.pl.dir[0] || 1), m = 0.12 + this.pl.mouth * 0.5;
     if (!(this.pl.inv > 0 && Math.floor(time / 90) % 2)) {
       g.fillStyle(ARC.G, 0.18).fillCircle(px, py, r + 9); g.fillStyle(ARC.G, 1).slice(px, py, r, ang + m, ang + Math.PI * 2 - m, false).fillPath();
@@ -188,7 +193,7 @@ class MazeScene extends ArcadeBase {
 // ======================================================================= INVADERS
 class ShooterScene extends ArcadeBase {
   constructor() { super("shooter"); }
-  init(d) { this.d = d; this.finished = false; }
+  init(d) { this.d = d; this.finished = false; this._out = this._b = this._learn = null; }
   create() {
     const { W, H } = ARC; this.backdrop(); this.header("ARCADE // INVADERS", ""); this.k = this.input.keyboard.addKeys("A,D,W,LEFT,RIGHT,UP,SPACE"); this.input.keyboard.addCapture("SPACE,LEFT,RIGHT,UP");
     this.ship = { x: W / 2, y: H - 70, cd: 0, inv: 0 }; this.bolts = []; this.shots = []; this.blocks = []; this.round = 0; this.right = 0; this.wrong = 0; this.g = this.add.graphics().setDepth(10); this.texts = [];
@@ -229,7 +234,7 @@ class ShooterScene extends ArcadeBase {
   }
   shipHit() { this.ship.inv = 1.4; this.d.onHit(); Sound.hit(); this.burst(this.ship.x, this.ship.y, 0xff3b5c, 30); this.cameras.main.shake(220, 0.012); }
   render(time) {
-    const g = this.g, s = this.ship; g.clear();
+    if (this.v3) return; const g = this.g, s = this.ship; g.clear();
     this.blocks.forEach((b) => { if (!b.alive) return; g.fillStyle(0x03140a, 0.92).fillRoundedRect(b.x, b.y, b.w, b.h, 10); g.lineStyle(7, b.color, 0.18).strokeRoundedRect(b.x, b.y, b.w, b.h, 10); g.lineStyle(3, b.color, 1).strokeRoundedRect(b.x, b.y, b.w, b.h, 10); g.fillStyle(b.color, 1).fillRect(b.x + 12, b.y - 6, 54, 12); b.t.setPosition(b.x + b.w / 2, b.y + b.h / 2 + 4); });
     if (!(s.inv > 0 && Math.floor(time / 90) % 2)) {
       g.fillStyle(ARC.G, 0.2).fillCircle(s.x, s.y, 36); g.fillStyle(0x0a1a0d, 1).lineStyle(3, ARC.G, 1); g.beginPath(); g.moveTo(s.x, s.y - 30); g.lineTo(s.x + 30, s.y + 18); g.lineTo(s.x + 12, s.y + 10); g.lineTo(s.x, s.y + 22); g.lineTo(s.x - 12, s.y + 10); g.lineTo(s.x - 30, s.y + 18); g.closePath(); g.fillPath(); g.strokePath();
@@ -244,7 +249,7 @@ class ShooterScene extends ArcadeBase {
 // Classic snake on a neon grid. Four answer cores (A-D) sit on the board: eat the right one to grow and move on.
 class SnakeScene extends ArcadeBase {
   constructor() { super("snake"); }
-  init(d) { this.d = d; this.finished = false; }
+  init(d) { this.d = d; this.finished = false; this._out = this._b = this._learn = null; }
   create() {
     this.backdrop(); this.header("ARCADE // SNAKE TRAIL", ""); this.T = 36; this.COLS = 24; this.ROWS = 14; this.ox = 30; this.oy = 140;
     this.k = this.input.keyboard.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT"); this.input.keyboard.addCapture("UP,DOWN,LEFT,RIGHT,SPACE");
@@ -315,7 +320,7 @@ class SnakeScene extends ArcadeBase {
     }
   }
   render(time) {
-    const g = this.g, T = this.T; g.clear();
+    if (this.v3) return; const g = this.g, T = this.T; g.clear();
     for (const b of this.bits) { const x = this.ox + (b.x + 0.5) * T, y = this.oy + (b.y + 0.5) * T; g.fillStyle(0xb6ff5a, 0.25).fillCircle(x, y, 9); g.fillStyle(0xb6ff5a, 0.9).fillCircle(x, y, 4 + Math.sin(time * 0.01 + b.x) * 1); }
     for (const f of this.foods) {
       const x = this.ox + (f.x + 0.5) * T, y = this.oy + (f.y + 0.5) * T, p = 1 + 0.08 * Math.sin(time * 0.008 + f.x);
@@ -343,7 +348,7 @@ class SnakeScene extends ArcadeBase {
 // hit the ramp fast to FLY OVER a wrong one. Land on your wheels, watch the fuel, grab cans.
 class HillScene extends ArcadeBase {
   constructor() { super("hill"); }
-  init(d) { this.d = d; this.finished = false; }
+  init(d) { this.d = d; this.finished = false; this._out = this._b = this._learn = null; }
   create() {
     const { W, H } = ARC; this.backdrop(); this.header("ARCADE // HILL CLIMB RALLY", "");
     this.k = this.input.keyboard.addKeys("A,D,W,S,LEFT,RIGHT,UP,DOWN,SPACE"); this.input.keyboard.addCapture("LEFT,RIGHT,UP,DOWN,SPACE");
@@ -358,13 +363,13 @@ class HillScene extends ArcadeBase {
   }
   // terrain: rolling hills that grow with distance, flattened around gate zones, plus the jump ramps
   hills(x) { const a = Math.min(1, 0.35 + x / 9000); return a * (70 * Math.sin(x * 0.0021) + 38 * Math.sin(x * 0.0057 + 1.3) + 16 * Math.sin(x * 0.013 + 0.4)); }
-  ty(x) {
+  ty(x, noRamp) {
     let flat = 1, ramp = 0;
     for (const g of this.zones) {
       const d = Math.max(g.x - 520 - x, x - (g.x + 180), 0); flat = Math.min(flat, Math.min(1, d / 220));
       if (x > g.x - 330 && x < g.x - 160) ramp = Math.max(ramp, ((x - (g.x - 330)) / 170) * 62);
     }
-    const s = flat * flat * (3 - 2 * flat); return 540 - this.hills(x) * s - ramp;
+    const s = flat * flat * (3 - 2 * flat); return 540 - this.hills(x) * s - (noRamp ? 0 : ramp);
   }
   startRound() {
     const q = this.d.questions[this.round]; this.q = q; this.setQuestion(q.prompt);
@@ -393,7 +398,12 @@ class HillScene extends ArcadeBase {
       } else { c.x = nx; c.vy = vyG; c.y = ny; c.ang += (slope - c.ang) * Math.min(1, dt * 14); }
       if (c.x > this.lastSafe + 300) this.lastSafe = c.x;
     } else {
-      c.vy += GRAV * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.av += ((gas ? -2.5 : 0) + (brake ? 2.5 : 0) - (gas || brake ? 0 : Math.sin(c.ang) * 2.2)) * dt;   // gas tips the nose up, brake tips it down, hands-off slowly levels out c.av *= 1 - 0.8 * dt; c.ang += c.av * dt;
+      c.vy += GRAV * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+      // gas tips the nose up, brake tips it down, hands-off slowly levels out. TILT is gentle on purpose: holding gas over a full-speed jump
+      // costs speed on landing (a sloppy landing) but does not crash; raise it to make the rally harder
+      const TILT = 0.6;
+      c.av += ((gas ? -TILT : 0) + (brake ? TILT : 0) - (gas || brake ? 0 : Math.sin(c.ang) * 2.2)) * dt;
+      c.av *= 1 - 0.8 * dt; c.ang += c.av * dt;
       const gy = this.ty(c.x);
       if (c.y >= gy) {
         const slope = Math.atan2(this.ty(c.x + 12) - this.ty(c.x - 12), 24), diff = Math.atan2(Math.sin(c.ang - slope), Math.cos(c.ang - slope));
@@ -425,7 +435,8 @@ class HillScene extends ArcadeBase {
     const c = this.car; Sound.hit(); this.cameras.main.shake(300, 0.016); this.burst(c.x - this.camX, c.y - 20, 0xff3b5c, 44); this.banner("CRASH!", "#ff3b5c", 500); this.d.onHit();
     c.x = Math.max(200, this.lastSafe - 250); this.gates.forEach((g) => { if (g.state === "open" && g.x < c.x + 400) c.x = g.x - 700; }); c.y = this.ty(c.x); c.vx = 0; c.vy = 0; c.ang = 0; c.ground = true;
   }
-  render(time) {
+  render(time) { this.v3 ? this.gates.forEach((gt) => { const x = gt.x - this.camX; gt.t.setVisible(x > -300 && x < ARC.W + 300).setPosition(x, this.ty(gt.x) - 168).setAlpha(gt.state === "open" ? 1 : 0.4); }) : this.draw(time); this.drawHud(); }
+  draw(time) {
     const { W, H } = ARC, g = this.g, s = this.sky, cx = this.camX, c = this.car, LOW = typeof Art !== "undefined" && Art.LOW, STEP = LOW ? 32 : 16;
     this.fr = (this.fr || 0) + 1; g.clear(); this.fx.clear();
     const skyNow = !LOW || this.fr % 3 === 1;                 // phones: the far mountains move slowly, so redraw them every third frame
@@ -457,8 +468,10 @@ class HillScene extends ArcadeBase {
       g.lineStyle(2, 0xaaaaaa, 1); for (let i = 0; i < 3; i++) { const a = c.spin + i * 2.09; g.lineBetween(qx, qy, qx + Math.cos(a) * 12, qy + Math.sin(a) * 12); }
     }
     if (c.ground && Math.abs(c.vx) > 300) { const [qx, qy] = P(-46, -2); this.fx.fillStyle(0xb6ff5a, 0.25).fillCircle(qx - 10 - Math.random() * 14, qy + 4 + Math.random() * 6, 3 + Math.random() * 4); }
-    // fuel + speed HUD
-    const f = Math.max(0, this.fuel) / 100; this.fuelBar.clear().fillStyle(0x000000, 0.6).fillRoundedRect(W - 260, 140, 220, 16, 6).fillStyle(f < 0.25 ? 0xff3b5c : 0xffb347, 1).fillRoundedRect(W - 258, 142, 216 * f, 12, 5);
+  }
+  drawHud() {                                                // fuel + speed
+    const { W } = ARC, c = this.car; if (this.v3) this.fr = (this.fr || 0) + 1;
+    const f = Math.max(0, this.fuel) / 100; this.fuelBar.clear().fillStyle(0x000000, 0.6).fillRoundedRect(W - 260, 650, 220, 16, 6).fillStyle(f < 0.25 ? 0xff3b5c : 0xffb347, 1).fillRoundedRect(W - 258, 652, 216 * f, 12, 5);
     if (this.fr % 12 === 0 || !this.hudSet) this.hudSet = 1, this.hud.setText(`FUEL ${Math.round(f * 100)}%   SPEED ${Math.round(Math.abs(c.vx) / 6)} KM/H   CHECKPOINT ${Math.min(this.round + 1, this.d.questions.length)}/${this.d.questions.length}   HEARTS ${"◆".repeat(Math.max(0, this.d.getHp()))}`);
   }
 }

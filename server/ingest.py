@@ -74,7 +74,20 @@ def _pptx(data: bytes) -> str:
     return "\n".join(out)
 
 
-def _pdf(data: bytes) -> tuple[str, int]:
+def pdf_pages(data: bytes, numbers) -> bytes:
+    """A small PDF with only these pages."""
+    from pypdf import PdfReader, PdfWriter
+    src, out = PdfReader(io.BytesIO(data)), PdfWriter()
+    if src.is_encrypted:
+        src.decrypt("")
+    for n in numbers:
+        out.add_page(src.pages[n])
+    buf = io.BytesIO()
+    out.write(buf)
+    return buf.getvalue()
+
+
+def _pdf(data: bytes) -> tuple[list, list]:
     try:
         from pypdf import PdfReader
     except ImportError as e:  # pragma: no cover
@@ -86,12 +99,20 @@ def _pdf(data: bytes) -> tuple[str, int]:
                 reader.decrypt("")
             except Exception:
                 raise IngestError("This PDF is password protected. Remove the password and upload again.")
-        pages = [(p.extract_text() or "") for p in reader.pages]
+        pages, blank = [], []
+        for n, p in enumerate(reader.pages):
+            pages.append(p.extract_text() or "")
+            if len(pages[-1].strip()) < 20:
+                try:
+                    if len(p.images):                            # a picture of a page, not an empty one
+                        blank.append(n)
+                except Exception:
+                    pass
     except IngestError:
         raise
     except Exception as e:
         raise IngestError(f"Could not read this PDF ({type(e).__name__}).") from e
-    return "\n\n".join(pages), len(pages)
+    return pages, blank
 
 
 def extract(filename: str, data: bytes) -> dict:
@@ -106,8 +127,9 @@ def extract(filename: str, data: bytes) -> dict:
         info.update(text="", needs_ocr=True, mime=IMAGE_EXT[ext], kind="image")
         return info
     if ext == "pdf":
-        text, pages = _pdf(data)
-        info["pages"] = pages
+        texts, blank = _pdf(data)
+        text, pages = "\n\n".join(texts), len(texts)
+        info.update(pages=pages, blank_pages=blank, page_texts=texts)
         if len(text.split()) < 120 and len(text.strip()) < 40 * max(1, pages):   # almost no text layer: scanned PDF (slides with some text still count as text)
             info.update(text="", needs_ocr=True, mime="application/pdf")
             return info

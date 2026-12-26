@@ -25,23 +25,32 @@ def tokens(text: str) -> list:
 
 def split(text: str, size: int = 130, overlap: int = 30) -> list:
     """Passages of about `size` words, cut at sentence ends where possible, with a small overlap."""
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n{2,}", text or "") if s.strip()]
+    sentences = []                                             # (sentence, starts a paragraph): paragraph breaks are kept, so a heading never glues itself to the next sentence
+    for para in re.split(r"\n{2,}", text or ""):
+        first = True
+        for s in re.split(r"(?<=[.!?])\s+", para):
+            if s.strip():
+                sentences.append((s.strip(), first))
+                first = False
+
+    def glue(items):
+        return "".join((("\n\n" if new else " ") if k else "") + s for k, (s, new) in enumerate(items))
     out, cur, n = [], [], 0
     for s in sentences:
-        w = len(s.split())
+        w = len(s[0].split())
         if cur and n + w > size:
-            out.append(" ".join(cur))
+            out.append(glue(cur))
             keep, k = [], 0
             for t in reversed(cur):
-                k += len(t.split())
+                k += len(t[0].split())
                 if k > overlap:
                     break
                 keep.insert(0, t)
-            cur, n = keep, sum(len(t.split()) for t in keep)
+            cur, n = keep, sum(len(t[0].split()) for t in keep)
         cur.append(s)
         n += w
     if cur:
-        out.append(" ".join(cur))
+        out.append(glue(cur))
     return out
 
 

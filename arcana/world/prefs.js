@@ -1,0 +1,24 @@
+// What the player chose in the settings, kept on this device.
+const KEY = "arcana-settings", START = { sound: 1, music: 1, mouse: 1, invert: false, picture: "auto", words: 1, big: false, shake: true, relaxed: false };
+export const P_ = { ...START }; try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in START) if (typeof s[k] === typeof START[k]) P_[k] = s[k]; } catch {}
+const live = []; export const onPrefs = (f) => { live.push(f); f(P_); };
+export const setPref = (k, v) => { P_[k] = v; try { localStorage.setItem(KEY, JSON.stringify(P_)); } catch {} for (const f of live) f(P_); };
+onPrefs((p) => document.body.classList.toggle("bigtext", p.big));
+const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; return e; };
+// one row of the settings: a name, what it does, and buttons to choose from
+const row = (name, about, k, opts) => { const d = el("div", undefined, "set"), t = el("div"), b = el("div", undefined, "opts"); t.append(el("b", name)); if (about) t.append(el("span", about)); b.setAttribute("role", "group"); b.setAttribute("aria-label", name); for (const [label, v] of opts) { const q = el("button", label); q.type = "button"; q.setAttribute("aria-pressed", P_[k] === v); q.onclick = () => { setPref(k, v); for (const o of b.children) o.setAttribute("aria-pressed", o === q); }; b.append(q); } d.append(t, b); return d; };
+const YES = [["On", true], ["Off", false]], VOL = [["Off", 0], ["Low", 0.35], ["Medium", 0.7], ["Full", 1]];
+export const rows = () => [row("All sound", "", "sound", VOL), row("Music", "In the film, in chases and in fights", "music", VOL), row("Look speed", "How fast the camera turns", "mouse", [["Slow", 0.55], ["Normal", 1], ["Fast", 1.6]]), row("Turn up and down the other way", "", "invert", YES),
+  row("Picture", "Smooth is for slow computers. Beautiful needs a strong graphics chip.", "picture", [["Auto", "auto"], ["Smooth", "smooth"], ["Beautiful", "best"]]), row("Text speed", "How fast people's words appear", "words", [["Slow", 0.5], ["Normal", 1], ["At once", 50]]), row("Bigger text", "", "big", YES), row("Camera shake", "", "shake", YES), row("No time limit", "Missions with a clock wait for you", "relaxed", YES)];
+// the pause menu. o: { book, map, restart, canRestart, leave, keys, closed }
+export function makeMenu(o) {
+  const box = document.querySelector("#menu"), M = { open: false }, btn = (t, f, c = "") => { const b = el("button", t, c); b.type = "button"; b.onclick = f; return b; };
+  const show = (...kids) => { const d = el("div", undefined, "in"); d.append(...kids); box.replaceChildren(d); box.scrollTop = 0; box.querySelector("button")?.focus({ preventScroll: true }); };
+  const home = () => { M.page = "home"; show(el("h2", "Paused"), ...(o.now?.() ? [el("p", o.now())] : []), btn("Back to the game", M.close, "main"), btn("Settings", settings), ...(o.canBook() ? [btn("Course and journal", () => { M.close(true); o.book(); })] : []), btn("Map", () => { M.close(true); o.map(); }), ...(o.canRestart() ? [btn("Start this mission again", () => { M.close(); o.restart(); })] : []), btn("Controls", controls), ...(document.documentElement.requestFullscreen ? [btn(document.fullscreenElement ? "Leave full screen" : "Full screen", () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); M.close(); })] : []), btn("Leave to the main menu", leave)); };
+  const settings = () => { M.page = "in"; show(el("h2", "Settings"), ...rows(), btn("Back", home, "main")); };
+  const controls = () => { M.page = "in"; const l = [...document.querySelectorAll("#start [id=keys]")].find((e) => e.classList.contains(document.body.dataset.in === "pad" ? "pad" : "kb"))?.cloneNode(true); if (l) { l.removeAttribute("id"); l.className = "keys"; } show(el("h2", "Controls"), document.body.dataset.in === "touch" ? el("p", "Put your left thumb anywhere on the left half to walk, and push further to run. Drag on the right half to look. The buttons on the right jump, hit, block and dodge.") : l, btn("Back", home, "main")); };
+  const leave = () => { M.page = "in"; show(el("h2", "Leave this story?"), el("p", "Your place is saved. Choose Continue in the main menu to come back, until you begin another story."), btn("Main menu", () => { location.href = "/v2/"; }, "main"), btn("New notes, new story", () => { location.href = "/v2/#new"; }), btn("Stay here", home)); };
+  M.show = () => { if (M.open) return; M.open = true; box.hidden = false; document.body.classList.add("paused"); if (document.pointerLockElement) document.exitPointerLock(); home(); o.opened?.(); };
+  M.close = (quiet) => { if (!M.open) return; M.open = false; box.hidden = true; document.body.classList.remove("paused"); document.activeElement?.blur(); o.closed?.(quiet === true); };
+  M.back = () => (M.page === "home" ? M.close() : home()); return M;
+}

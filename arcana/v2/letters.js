@@ -1,0 +1,7 @@
+// The ARCANA lettering: one set of shapes for the logo on the page and for the giant stone letters in the title film. Height 1, y up.
+const G = { A: { w: 0.98, p: [[0, 0], [0.36, 1], [0.62, 1], [0.98, 0], [0.74, 0], [0.49, 0.7], [0.24, 0]], gem: [0.49, 0.22] }, R: { w: 0.84, p: [[0, 0], [0, 1], [0.6, 1], [0.8, 0.84], [0.8, 0.5], [0.62, 0.36], [0.84, 0], [0.57, 0], [0.38, 0.32], [0.22, 0.32], [0.22, 0]], h: [[0.22, 0.79], [0.22, 0.53], [0.5, 0.53], [0.58, 0.59], [0.58, 0.73], [0.5, 0.79]] }, C: { w: 0.8, p: [[0.8, 1], [0.2, 1], [0, 0.82], [0, 0.18], [0.2, 0], [0.8, 0], [0.72, 0.22], [0.3, 0.22], [0.22, 0.29], [0.22, 0.71], [0.3, 0.78], [0.72, 0.78]] }, I: { w: 0.22, p: [[0, 0], [0, 1], [0.22, 1], [0.22, 0]] }, N: { w: 0.86, p: [[0, 0], [0, 1], [0.24, 1], [0.64, 0.4], [0.64, 1], [0.86, 1], [0.86, 0], [0.62, 0], [0.22, 0.6], [0.22, 0]] } };
+const GAP = 0.17, set = (word) => { let x = 0; const l = [...word].map((c) => { const o = { ...G[c], x }; x += G[c].w + GAP; return o; }); return [l, x - GAP]; };
+export const [WORD, WIDTH] = set("ARCANA"), [TWO, WIDTH2] = set("AI");
+// for the page: SVG path strings, 100 units high
+const d = (p, X) => "M" + p.map(([a, b]) => `${((a + X) * 100).toFixed(1)} ${((1 - b) * 100).toFixed(1)}`).join("L") + "Z";
+export const path = (word) => word.map((l) => d(l.p, l.x) + (l.h ? d(l.h, l.x) : "")).join(""), gems = (word) => word.filter((l) => l.gem).map((l) => { const [a, b] = l.gem, r = 0.1; return d([[a, b + r * 1.45], [a + r, b], [a, b - r * 1.45], [a - r, b]], l.x); }).join("");

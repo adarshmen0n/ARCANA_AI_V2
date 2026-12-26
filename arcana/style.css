@@ -513,3 +513,10 @@ body.arcading #hud #pausebtn span { font-size: clamp(8px, .8cqw, 11px); }
   #ctouch [data-a="a3"] { bottom: 63.6cqh !important; }
   #touch { padding-bottom: 3cqh !important; }
 }
+/* the Sorcerer speaks */
+.sorc { position: absolute; left: 0; right: 0; bottom: 15%; z-index: 12; text-align: center; pointer-events: none; font: 700 clamp(15px, 2.2cqw, 30px)/1.35 var(--head); letter-spacing: .06em; color: #fff; text-shadow: 0 0 3px #16305e, 0 2px 12px rgba(12,30,70,.95), 0 0 34px rgba(190,215,255,.9); opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .45s; }
+.sorc.in { opacity: 1; transform: none; }
+.sorc.big { bottom: 44%; font-size: clamp(34px, 7cqw, 96px); font-weight: 900; letter-spacing: .24em; text-indent: .24em; transform: scale(1.35); } .sorc.big.in { transform: none; }
+html.in3d #fx { display: none; }   /* no scan lines over the 3D picture */
+#bossbar.divine .bname { color: #fff; text-shadow: 0 0 4px #1b2f66, 0 0 18px #cfe0ff; } #bossbar.divine .track { border-color: #e8d3a0; background: rgba(8,12,40,.6); } #bossbar.divine .fill.boss { background: linear-gradient(90deg, #ffd98a, #fff 60%, #dbe8ff); box-shadow: 0 0 22px rgba(220,232,255,.9); } #bossbar.divine .sub { color: #fff; text-shadow: 0 0 5px #000; }
+body.arcading:not(.arc3d) #game3d { visibility: hidden; }

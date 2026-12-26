@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ARCANA AI</title>
+<meta name="description" content="A game made from your own notes. Type a topic, enter its world and learn by playing.">
+<meta name="theme-color" content="#0a0c11">
+<link rel="icon" href="app-192.png"><link rel="apple-touch-icon" href="app-180.png"><link rel="manifest" href="app.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./v2.css">
+</head>
+<body class="press">
+<div id="stage" aria-hidden="true"></div><div id="shade" aria-hidden="true"></div>
+<button id="press" type="button"><span></span></button>
+
+<main id="game" hidden>
+  <h1 id="logo" aria-label="ARCANA AI"></h1>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <p id="feed" aria-live="off"></p>
+
+  <section class="panel" id="p-new" hidden aria-labelledby="t-new"><h2 id="t-new">New story</h2><form id="play">
+    <h3 class="ask">Upload your notes</h3>
+    <div id="files"><ul></ul><label class="file"><input type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,image/jpeg,image/png,image/webp"><b>Choose a file</b><span>PDF, Word, PowerPoint, text or photos. You can also drop them here. The whole file becomes your game.</span></label><p class="tell" role="status"></p></div>
+    <p id="plan" role="status" hidden></p>
+    <div class="typed"><label for="topic">No file? Type a topic or paste your notes</label><textarea id="topic" rows="2" maxlength="1000000" placeholder="Photosynthesis"></textarea>
+    <p class="dim" id="orpick">Or pick a world to start with:</p>
+    <div id="worlds" role="group" aria-label="Or pick a world"></div></div>
+    <fieldset id="who"><legend>Play as</legend><label><input type="radio" name="who" value="man"><img src="/world/models/man.webp" alt="" width="64" height="64">Man</label><label><input type="radio" name="who" value="woman"><img src="/world/models/woman.webp" alt="" width="64" height="64">Woman</label></fieldset>
+    <p class="dim" id="swap" hidden></p><div class="end"><p class="err" id="newe" role="alert"></p><button class="go" type="submit">Enter the world</button></div></form></section>
+
+  <section class="panel" id="p-scores" hidden aria-labelledby="t-scores"><h2 id="t-scores">Top scores</h2>
+    <div class="tabs" role="group" aria-label="Which scores"><button type="button" data-tab="week">This week</button><button type="button" data-tab="all">All time</button><button type="button" data-tab="live">Playing now</button></div>
+    <div id="board"><table><thead><tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Missions</th><th scope="col">Stars</th></tr></thead><tbody id="rows"></tbody></table><p id="myrank"></p></div>
+    <div id="live" hidden><p id="now"></p><ul id="recent" class="list"></ul><dl class="sums" id="allsums"></dl></div></section>
+
+  <section class="panel" id="p-mine" hidden aria-labelledby="t-mine"><h2 id="t-mine">My chapters</h2><dl class="sums" id="mysums"></dl><ol id="mine" class="list"></ol></section>
+
+  <section class="panel" id="p-how" hidden aria-labelledby="t-how"><h2 id="t-how">How to play</h2><ol class="steps">
+    <li><img src="media/step1.webp" alt="" width="640" height="360" loading="lazy"><div><h3>Your notes become a story</h3><p>It opens with a short film. Something has gone wrong, and only you can fix it.</p></div></li>
+    <li><img src="media/step2.webp" alt="" width="640" height="360" loading="lazy"><div><h3>Each mission teaches one idea</h3><p>Simple words and an example first. Then you use the idea to win the mission.</p></div></li>
+    <li><img src="media/step3.webp" alt="" width="640" height="360" loading="lazy"><div><h3>Rivals test you</h3><p>Right answers make your hits stronger. You can always try again.</p></div></li>
+    <li><img src="media/step4.webp" alt="" width="640" height="360" loading="lazy"><div><h3>Win stars, open the next chapter</h3><p>Up to three stars for each mission, until your notes are finished.</p></div></li></ol></section>
+
+  <section class="panel" id="p-set" hidden aria-labelledby="t-set"><h2 id="t-set">Settings</h2><h3>Main menu</h3>
+    <label class="slide">Music<input id="v-music" type="range" min="0" max="100" step="5"></label><label class="slide">Voice<input id="v-voice" type="range" min="0" max="100" step="5"></label><label class="slide">Menu sounds<input id="v-ui" type="range" min="0" max="100" step="5"></label>
+    <div class="row"><button type="button" id="again" hidden>Hear the voice again</button><button type="button" id="full">Full screen</button></div>
+    <div id="p-app"><h3>Get the app</h3><p class="dim" id="appsay"></p><div class="row"><button type="button" id="appgo" hidden>Install ARCANA AI</button></div></div><h3>Inside the game</h3><p id="chip" class="dim" hidden>Your browser is using the small graphics chip. For a smoother and sharper game: open Windows Settings, System, Display, Graphics, add your browser, choose High performance, then restart the browser.</p><div id="grows"></div>
+    <p class="links"><a href="/help.html">Help and support</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></p><p class="dim">&copy; 2026 ARCANA AI. Created by Adarsh Menon. Music by zephiramusic.</p></section>
+
+  <section class="panel slim" id="p-door" hidden aria-labelledby="t-door"><h2 id="t-door"></h2><p id="doorp" class="dim"></p><form id="doorf">
+    <label data-in="signup">Player name<input id="f-name" name="username" autocomplete="username" minlength="3" maxlength="20" autocapitalize="none" spellcheck="false"><small>3 to 20 letters or numbers. Other players can see it.</small></label>
+    <label data-in="signup forgot">Email<input id="f-email" name="email" type="email" autocomplete="email" maxlength="254"></label>
+    <label data-in="login">Email or player name<input id="f-who" name="login" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <div class="field" data-in="signup login reset"><label for="f-pass" id="pwl">Password</label><span class="pw"><input id="f-pass" name="password" type="password" maxlength="200"><button id="eye" type="button" aria-pressed="false">Show</button></span><small data-in="signup reset">At least 8 characters.</small></div>
+    <label class="tick" data-in="signup"><input id="f-terms" type="checkbox"><span>I am 13 or older and agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+    <p class="err" id="doore" role="alert"></p><button class="go" id="doorgo" type="submit"></button><div id="google" data-in="signup login"></div>
+    <p class="swap"><button type="button" data-to="signup" data-in="login">New here? Sign up</button><button type="button" data-to="login" data-in="signup forgot reset">Have an account? Log in</button><button type="button" data-to="forgot" data-in="login">Forgot your password?</button></p></form></section>
+
+  <section class="panel slim" id="p-acc" hidden aria-labelledby="t-acc"><h2 id="t-acc"></h2><p id="accmail" class="dim"></p>
+    <label class="tick"><input id="a-board" type="checkbox"><span>Show my name on the top scores</span></label>
+    <details id="a-pwbox"><summary>Change password</summary><form id="a-pw"><input type="text" name="username" autocomplete="username" hidden><label>Password now<input id="a-old" type="password" autocomplete="current-password" required></label><label>New password<input id="a-new" type="password" autocomplete="new-password" minlength="8" maxlength="200" required></label><button type="submit">Change password</button></form></details>
+    <details><summary>Your data</summary><p>Download everything saved about you: chapters, stars, your story and your notes.</p><a class="btn" href="/api/export" download="arcana-my-data.json">Download my data</a></details>
+    <details><summary>Delete account</summary><form id="a-del"><p>This removes your account, chapters, stars and saved story for good. It can't be undone.</p><label>Type your player name to confirm<input id="a-sure" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><button class="bad" type="submit">Delete my account</button></form></details>
+    <p class="err" id="acce" role="alert"></p><div class="row"><button class="go" id="a-out" type="button">Log out</button><button id="a-all" type="button">Log out on all devices</button></div></section>
+
+  <section class="panel slim" id="p-two" hidden aria-labelledby="t-two"><h2 id="t-two">Which story do you want to keep?</h2><p class="dim">You have one on this device and one in your account. The stars of both are saved.</p><div class="pick"></div></section>
+  <p id="keys"></p><button id="back" type="button" hidden>Back</button>
+</main>
+<script type="module" src="./v2.js"></script>
+</body>
+</html>

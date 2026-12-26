@@ -5,6 +5,7 @@
 !/samples/
 !/README.md
 !/render.yaml
+!/.nojekyll
 !/Dockerfile
 !/requirements.txt
 !/.env.example
@@ -16,4 +17,7 @@
 data/
 __pycache__/
 *.pyc
-!/docs/
+# the repository is public: new reports and papers in docs/ stay on this computer. Files already published there stay as they are
+
+tools/temple/work/
+tools/world/work/

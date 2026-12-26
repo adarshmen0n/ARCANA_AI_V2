@@ -6,7 +6,7 @@ const Sound = (() => {
   // the app in the background, minimised or closed: no sound keeps playing
   document.addEventListener("visibilitychange", () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (!held) ctx.resume(); });
   addEventListener("pagehide", () => { try { if (ctx) ctx.close(); } catch (e) {} ctx = null; });
-  const MOODS = { forest: [[220, 277, 330], [196, 247, 294], [175, 220, 262], [196, 247, 330]], cave: [[174, 208, 262], [155, 196, 233], [165, 208, 247], [147, 185, 220]], volcano: [[110, 165, 207], [98, 147, 185], [104, 156, 196], [92, 138, 175]] };
+  const MOODS = { forest: [[220, 277, 330], [196, 247, 294], [175, 220, 262], [196, 247, 330]], cave: [[174, 208, 262], [155, 196, 233], [165, 208, 247], [147, 185, 220]], volcano: [[110, 165, 207], [98, 147, 185], [104, 156, 196], [92, 138, 175]], heaven: [[196, 294, 392], [220, 330, 440], [165, 247, 392], [175, 262, 440]] };
 
   function init() {
     if (ctx) { if (ctx.state === "suspended" && !held && !document.hidden) ctx.resume(); return; }
@@ -58,6 +58,7 @@ const Sound = (() => {
     cast: () => { tone(500, 0.3, { type: "sawtooth", vol: 0.07, slide: 900 }); noise(0.3, 0.05, 3000); },
     hit: () => { noise(0.25, 0.14, 500); tone(120, 0.25, { type: "sawtooth", vol: 0.12, slide: -60 }); },
     boss: () => { tone(70, 1.2, { type: "sawtooth", vol: 0.16, slide: -20 }); tone(105, 1.2, { type: "square", vol: 0.07, slide: -30 }); noise(0.8, 0.1, 200); },
+    choir: () => [196, 294, 392, 494, 587, 784].forEach((f, i) => { tone(f, 3, { type: "triangle", vol: 0.07, delay: i * 0.09 }); tone(f * 1.006, 3, { type: "sine", vol: 0.06, delay: i * 0.09 }); }),   // the Sorcerer
     win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.28, { vol: 0.11, delay: i * 0.1 })),
     whoosh: () => noise(0.5, 0.07, 1800),
     tick: () => tone(1800, 0.02, { vol: 0.025 }),

@@ -244,8 +244,21 @@ def _run(job: Job):
         _slots.release()
 
 
+CONTENT_VERSION = "full-coverage-1|"                    # change this when lessons get better, so an older finished game is not reused for the same upload
+
+
+def _fill_scanned(job, info):
+    pages = list(info["page_texts"])
+    for n in info["blank_pages"][:40]:
+        try:
+            pages[n] = llm.transcribe(ingest.pdf_pages(job.data, [n]), "application/pdf", tally=job.usage, log=job.log)
+        except Exception as e:
+            job.log(f"Page {n + 1} is a picture that could not be read ({str(e)[:80]})")
+    return ingest._clean("\n\n".join(pages))[:ingest.MAX_CHARS]
+
+
 def _text_hash(text):
-    return hashlib.sha256(re.sub(r"\s+", " ", text).strip().lower().encode("utf-8")).hexdigest()
+    return hashlib.sha256((CONTENT_VERSION + re.sub(r"\s+", " ", text).strip().lower()).encode("utf-8")).hexdigest()
 
 
 def _build(job: Job):
@@ -263,6 +276,12 @@ def _build(job: Job):
                     raise PipelineError("This file has no readable text (scanned PDF or image). Add an AI key to read it, or upload a text-based file.")
                 job.set("ingest", 6, "Reading scanned pages with AI")
                 text = ingest._clean(llm.transcribe(job.data, info["mime"], tally=job.usage, log=job.log))
+            elif info.get("blank_pages"):                     # a normal PDF with some scanned pages in it: read those too, in their place
+                if job.mode == "ai":
+                    job.set("ingest", 6, f"Reading {len(info['blank_pages'])} scanned pages with AI")
+                    text = _fill_scanned(job, info) or text
+                else:
+                    job.log(f"Notice: {len(info['blank_pages'])} page(s) are pictures and need an AI key to be read.")
             if info["truncated"]:
                 job.log(f"Notice: the file is very long. Only the first {ingest.MAX_CHARS:,} characters were used.")
         job.check()
@@ -327,6 +346,65 @@ def _build(job: Job):
         job.log(job.error)
 
 
+# ----------------------------------------------------------------------------- extra explanations from the web
+def _related(found, part):
+    """Keep a web result only when it is clearly about the same subject as this part of the notes."""
+    here = set(retrieval.tokens(part))
+    out = []
+    for w in found:
+        said = set(retrieval.tokens(w["content"]))
+        if set(retrieval.tokens(w["title"])) & here and len(said & here) >= min(8, 0.4 * len(said)):
+            out.append(w)
+    return out
+
+
+def _web_on():
+    return os.environ.get("ARCANA_WEB", "1").lower() not in ("0", "off", "no", "false")
+
+
+def _web_notes(job, plan, parts):
+    """{concept id: notes}. The most important ideas of EVERY chapter are looked up, so the back of the upload gets the same help as the front."""
+    if not _web_on():
+        return {}
+    byid, wanted = {c["id"]: c for c in plan["concepts"]}, []
+    for i, ch in enumerate(plan["chapters"]):
+        cs = sorted((byid[c] for c in ch["concept_ids"] if c in byid), key=lambda c: (not c["needs_research"], -c["importance"], -c["complexity"]))
+        wanted += [(i, c, n) for n, c in enumerate(cs[:2])]
+    wanted = list({c["id"]: (i, c, n) for i, c, n in sorted(wanted, key=lambda x: -x[2])}.values())      # each idea once
+    wanted = sorted(wanted, key=lambda x: x[2])[:40]
+    if not wanted:
+        return {}
+    job.set("research", 22, "Searching the web for clearer explanations and examples")
+    paid = set()
+    if llm.has_web():
+        paid = {c["id"] for _, c, _ in [w for w in wanted if w[1]["needs_research"]][:5]}
+
+    def one(item):
+        i, c, _ = item
+        q = c["research_query"].strip() or f"{c['name']} {plan.get('subject') or ''}".strip()
+        if c["id"] in paid:
+            try:
+                r = llm.research(q, tally=job.usage, log=job.log)
+                if r["notes"]:
+                    return c, r["notes"], r["sources"]
+            except llm.LLMError as e:
+                job.log(f"Research skipped for '{c['name']}': {e}")
+        found = _related(websearch.lookup(q), " ".join(p for p in parts if c["name"].lower() in p.lower()) or parts[i])[:2]
+        return c, "\n".join(w["content"][:900] for w in found), [{"title": w["title"], "url": w["url"]} for w in found]
+    notes = {}
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        for f in cf.as_completed([ex.submit(one, w) for w in wanted]):
+            try:
+                c, body, src = f.result()
+            except Exception:
+                continue
+            if body:
+                notes[c["id"]] = f"[{c['name']}]\n{body}\nSources: " + "; ".join(x["url"] for x in src)
+                c["sources"] = src
+    job.log(f"Web research added for {len(notes)} topics" if notes else "No useful web results; using your material only")
+    return notes
+
+
 # ----------------------------------------------------------------------------- AI path
 def _ai(job: Job, text: str):
     tally = job.usage
@@ -335,7 +413,7 @@ def _ai(job: Job, text: str):
     parts = split_parts(text)                                     # every word of the upload belongs to exactly one part, in order
     job.parts = parts
     target = len(parts)
-    marked = "\n\n".join(f"<part {i + 1}>\n{x}\n</part {i + 1}>" for i, x in enumerate(parts))
+    marked = "\n\n".join(f"<part {i + 1}>\n{x}\n</part {i + 1}>" for i, x in enumerate(plan_view(parts)))
     prompt = (f"Plan a game that teaches ALL of this material. It is {words} words long and split into {target} numbered parts. "
               f"Plan exactly {target} chapter{'s' if target > 1 else ''}, in order: chapter k teaches part k and nothing else, so together the chapters cover every part.\n- title: short, engaging.\n- level: who the material is for.\n"
               "- concepts: every teachable concept in the whole material (id c1, c2, ...), so nothing is left out. importance/complexity 1-5. needs_research=true ONLY when the material is thin, ambiguous or likely outdated on that concept "
@@ -359,47 +437,10 @@ def _ai(job: Job, text: str):
                   "source": {"filename": job.filename, "words": len(text.split()), "mode": "ai", "model": llm.label()}}
     job.log(f"Plan: {job.total} chapters covering all {words:,} words, {len(plan['concepts'])} concepts")
 
-    notes = ""
-    flagged = [] if job.resume.get("plan") else [c for c in plan["concepts"] if c["needs_research"] and c["research_query"].strip()][:5]
-    if flagged and not llm.has_web():                              # free fallback: live web lookup, cited
-        blocks = []
-        for c in flagged:
-            try:
-                found = websearch.lookup(c["research_query"])[:2]
-            except Exception:
-                found = []
-            if found:
-                blocks.append(f"[{c['name']}]\n" + "\n".join(w["content"][:900] for w in found) + "\nSources: " + "; ".join(w["url"] for w in found))
-                c["sources"] = [{"title": w["title"], "url": w["url"]} for w in found]
-        flagged = []
-        if blocks:
-            job.log(f"Web research added for {len(blocks)} topic(s) from live sources")
-            research_notes = "\n\n".join(blocks)
-        else:
-            research_notes = ""
-    else:
-        research_notes = ""
-    if flagged:
-        job.set("research", 22, f"Searching the web to fill {len(flagged)} gaps")
-        blocks = []
-        with cf.ThreadPoolExecutor(max_workers=3) as ex:
-            futs = {ex.submit(llm.research, c["research_query"], tally=tally, log=job.log): c for c in flagged}
-            for f in cf.as_completed(futs):
-                c = futs[f]
-                try:
-                    r = f.result()
-                    if r["notes"]:
-                        blocks.append(f"[{c['name']}]\n{r['notes']}\nSources: " + "; ".join(s["url"] for s in r["sources"]))
-                        c["sources"] = r["sources"]
-                except llm.LLMError as e:
-                    job.log(f"Research skipped for '{c['name']}': {e}")
-        notes = "\n\n".join(blocks)
-        job.log("Web research added" if notes else "No web research available; using your material only")
-    if not notes and research_notes:
-        notes = research_notes
     if job.resume.get("plan"):
-        notes = job.resume.get("notes", "")
+        notes = job.resume.get("notes") or {}
     else:
+        notes = _web_notes(job, plan, parts)
         job.checkpoint(plan=plan, notes=notes)
     done = {int(k): v for k, v in (job.resume.get("chapters") or {}).items()}
     index = retrieval.Index(text)
@@ -408,7 +449,8 @@ def _ai(job: Job, text: str):
     def doc_for(i):
         prev = parts[i - 1].split(".")[-3:] if i else []
         lead = ("(Previously: " + ".".join(prev).strip()[-300:] + ")\n\n") if prev else ""
-        return doc_block(lead + parts[i], notes)
+        mine = notes if isinstance(notes, str) else "\n\n".join(notes[c] for c in plan["chapters"][i]["concept_ids"] if c in notes)
+        return doc_block(lead + parts[i], mine)
 
     build_patience = getattr(llm._patience, "s", 0)
 
@@ -472,7 +514,22 @@ def _ai(job: Job, text: str):
     job.set("finish", 96, "Assembling your game")
 
 
-MAX_CHAPTERS = 20
+def plan_view(parts, budget=48_000):
+    """What the planner reads. A long file is shown as the start, middle and end of EVERY part, so no AI drops the back of it. (Chapters are still written from the full parts.)"""
+    if sum(len(p) for p in parts) <= budget:
+        return parts
+    each = max(300, budget // len(parts))
+    out = []
+    for p in parts:
+        if len(p) <= each:
+            out.append(p)
+            continue
+        k, mid = each // 3, len(p) // 2
+        out.append(p[:k] + " [...] " + p[mid - k // 2:mid + k // 2] + " [...] " + p[-k:])
+    return out
+
+
+MAX_CHAPTERS = 40
 PART_WORDS = 220                     # about one topic per chapter; a 700-word PDF becomes 3 chapters, a 4,000-word one 18
 
 
@@ -483,11 +540,11 @@ def split_parts(text):
     parts = retrieval.split(text, size=size, overlap=0)
     while len(parts) > 1 and len(parts[-1].split()) < size * 0.35:   # fold a tiny tail into the previous part
         tail = parts.pop()
-        parts[-1] = parts[-1] + " " + tail
+        parts[-1] = parts[-1] + "\n\n" + tail
     if len(parts) == 1 and words >= 250:                              # even short notes become at least two chapters
         halves = retrieval.split(text, size=-(-words // 2), overlap=0)
         if len(halves) >= 2:
-            parts = [halves[0], " ".join(halves[1:])]
+            parts = [halves[0], "\n\n".join(halves[1:])]
     return parts or [text]
 
 
@@ -516,13 +573,18 @@ def align_parts(plan, parts):
 def coverage(part, gen):
     """Share of the part's passages that the lessons actually teach, plus the passages that were missed."""
     taught = set(retrieval.tokens(lesson_text(gen)))
-    chunks = retrieval.split(part, size=60, overlap=0)
+    chunks = retrieval.split(part, size=25, overlap=0)
+    count = {}
+    for w in retrieval.tokens(part):
+        count[w] = count.get(w, 0) + 1
     missed, ok = [], 0
     for c in chunks:
         toks = set(retrieval.tokens(c))
         if not toks:
             continue
-        if len(toks & taught) / len(toks) >= 0.45:
+        own = {w for w in toks if count[w] == 1}                # names, numbers and terms said only here: common words alone do not prove it was taught
+        nums = {w for w in own if any(ch.isdigit() for ch in w)}
+        if len(toks & taught) / len(toks) >= 0.5 and (len(own) < 3 or len(own & taught) / len(own) >= 0.35) and len(nums & taught) >= 0.6 * len(nums):
             ok += 1
         else:
             missed.append(c)
@@ -546,7 +608,7 @@ def clean_plan(plan):
 
 def final_boss(plan):
     return {"title": "The Final Boss", "goal": "Defeat the Sorcerer using everything you have learned", "theme": {"background": "ember_citadel"},
-            "boss": {"name": "Dr Doom", "kind": "doom", "fight": "magic"},
+            "boss": {"name": "The Sorcerer", "kind": "sorcerer", "fight": "magic"},
             "count": 20, "passMarkRatio": 0.75, "extraQuestions": []}             # the final exam: all 20 questions, then the verdict; 15 right wins
 
 
@@ -576,7 +638,9 @@ def gen_chapter(job, plan, i, doc, index=None, part=None):
                f"  3. role 'deep', {names[2]}: go deeper: mechanisms, cause and effect, how the concepts connect, a worked example or real-world case, and one common mistake to avoid.\n"
                f"  4. role 'recap', {names[3]}: summarise the whole chapter in plain words and state the key takeaways to remember.\n"
                "Each mentor speaks 5 to 8 lines (more when the part is long). Each line is one clear idea, max 300 characters, warm and vivid like a great teacher talking (not a textbook). "
-               "Every concept id above must be taught by at least one mentor. Use only facts from the material. "
+               "Every concept id above must be taught by at least one mentor. Work through the material from its first sentence to its last: the end matters as much as the beginning, and never teach the same point twice. "
+               "For each concept give: what it is, how or why it works, and a concrete example or analogy. The facts come from the study material. If web research notes are supplied, use them only to explain more clearly or add a real-world example, "
+               "begin that line with 'Beyond your notes:', and if they disagree with the material, the material wins. "
                "highlight: 1-3 key terms that appear verbatim in that line. key_idea: the single most important sentence that mentor taught (max 160 characters). "
                "teacher_note: one short study tip (max 140 characters). concept_ids: the concepts that mentor teaches.")
     tablets = (head + "Write two Knowledge Tablets that the student reads in the game, plus a mission.\n"
@@ -593,31 +657,17 @@ def gen_chapter(job, plan, i, doc, index=None, part=None):
              "Every question must be answerable from the material alone (no outside trivia). Difficulty 1-3 rising through the chapter. "
              "explanation: one sentence stating why the answer is right. concept_id must be one of the concept ids above. "
              "evidence: a short VERBATIM quote (max 160 characters) copied from the study material that proves the correct answer; never invent it. "
-             "skill: recall, understand, apply or analyze, mixed across the set, with the harder skills toward the end. Never repeat a question.")
+             "skill: recall, understand, apply or analyze. At most a third may be recall; at least a third must be apply or analyze: a short everyday situation, a 'what would happen if', a cause and its effect, a comparison, or spotting the mistake, "
+             "always answerable from the material. Ask about ideas, not about wording: never 'according to the text' and never a sentence with a missing word. "
+             "Spread the questions over the WHOLE material: about a third from its beginning, a third from its middle and a third from its end. All four options must be similar in length and style, so the right one does not stand out. Never repeat a question.")
     job.check()
     job.log(f"Writing chapter {i + 1}: lessons and knowledge tablets")
     # one AI call writes the lessons, tablets and mission together (free AI keys allow only a few calls a minute, so fewer calls = a faster game)
     gen = llm.call_json(SYS, lessons + "\n\nIN THE SAME ANSWER, ALSO WRITE:\n" + tablets[len(head):], TEACH_SCHEMA, doc=doc, max_tokens=16000, tally=job.usage, log=job.log)
     if not gen.get("tablets") or not gen.get("mission"):           # a weaker model skipped the second part: ask for it alone
         gen.update(llm.call_json(SYS, tablets, TABLET_SCHEMA, doc=doc, max_tokens=9000, tally=job.usage, log=job.log))
-    if part:                                                      # coverage pass: anything in this part that was not taught gets an extra lesson
-        pct, missed = coverage(part, gen)
-        if missed and pct < 0.85:
-            extra = ("These parts of the study material were NOT taught yet. Write ONE more mentor (npc_name: " + (ch["npc_names"] + MENTOR_NAMES)[4 % len(ch["npc_names"] + MENTOR_NAMES)] +
-                     ", role 'more') who teaches all of them clearly and simply, 4 to 8 lines, max 300 characters each, with an analogy where it helps. key_idea: the most important point. concept_ids from the list above.\n\nNot yet taught:\n- " + "\n- ".join(m[:400] for m in missed[:10]))
-            try:
-                more = llm.call_json(SYS, head + extra, LESSON_SCHEMA, doc=doc, max_tokens=8000, tally=job.usage, log=job.log)
-                for d in more.get("npcs", [])[:1]:
-                    d["role"] = "more"
-                    gen["npcs"].append(d)
-                pct2, _ = coverage(part, gen)
-                job.log(f"Chapter {i + 1}: coverage {round(pct * 100)}% -> {round(pct2 * 100)}% after an extra lesson")
-                pct = pct2
-            except llm.LLMError as e:
-                job.log(f"Chapter {i + 1}: extra lesson skipped ({str(e)[:80]})")
-        else:
-            job.log(f"Chapter {i + 1}: lessons cover {round(pct * 100)}% of its part of your material")
-        gen["_coverage"] = round(pct, 2)
+    if part:
+        close_gaps(job, gen, part, head, doc, ch, i)
     taught = lesson_text(gen)
     focus = ("\nWhat the lessons taught in this chapter (ask ONLY about ideas explained here, so every question checks something the student was taught):\n" + taught + "\n\n") if taught else "\n"
     qa = head + focus + "Write quiz questions for this chapter.\n- obstacles: 2 questions, each with a hint that nudges without revealing the answer.\n- match: 3 questions. arcade: 6 questions (they are played in three mini-games).\n\n" + rules
@@ -641,6 +691,39 @@ def gen_chapter(job, plan, i, doc, index=None, part=None):
     return assemble_chapter(i, len(plan["chapters"]), ch, cons, gen, plan["level"])
 
 
+def close_gaps(job, gen, part, head, doc, ch, i):
+    """Nothing in the upload may be skipped: passages the lessons missed get extra lessons, and whatever is still missing is taught in the notes' own words."""
+    first, missed = coverage(part, gen)
+    pct = first
+    names = ch["npc_names"] + [n for n in MENTOR_NAMES + mockgen.NAMES if n not in ch["npc_names"]]
+
+    def name():
+        return names[len(gen["npcs"]) % len(names)]
+    for _ in range(2):
+        if not missed or pct >= 0.93:
+            break
+        job.check()
+        extra = (f"These parts of the study material were NOT taught yet. Write 1 to 3 more mentors (first npc_name: {name()}; role 'more') who together teach ALL of them clearly and simply, 4 to 8 lines each, max 300 characters a line, "
+                 "with an analogy where it helps. key_idea: the most important point. concept_ids from the list above.\n\nNot yet taught:\n- " + "\n- ".join(m[:500] for m in missed[:24]))
+        try:
+            more = llm.call_json(SYS, head + extra, LESSON_SCHEMA, doc=doc, max_tokens=8000, tally=job.usage, log=job.log)
+        except llm.LLMError as e:
+            job.log(f"Chapter {i + 1}: extra lesson skipped ({str(e)[:80]})")
+            break
+        for d in more.get("npcs", [])[:3]:
+            d["role"] = "more"
+            gen["npcs"].append(d)
+        pct, missed = coverage(part, gen)
+    if missed:
+        lines = mockgen._lines([s for m in missed for s in mockgen._sentences(m)])
+        for k in range(0, len(lines), 7):
+            gen["npcs"].append({"npc_name": name(), "role": "more", "concept_ids": ch["concept_ids"][:2], "key_idea": "", "teacher_note": "These lines come straight from your notes.",
+                                "lines": [{"text": x, "highlight": []} for x in lines[k:k + 7]]})
+        pct, _ = coverage(part, gen)
+    gen["_coverage"] = round(pct, 2)
+    job.log(f"Chapter {i + 1}: lessons cover {round(pct * 100)}% of its part of your material" + (f" (was {round(first * 100)}% before the extra lessons)" if pct > first else ""))
+
+
 def lesson_text(gen):
     """The chapter's teaching as compact bullet points (used so questions only test what was taught)."""
     parts = []
@@ -648,7 +731,7 @@ def lesson_text(gen):
         parts += [str(l.get("text", "")) for l in d.get("lines", [])]
     for t in gen.get("tablets", []):
         parts += [str(x) for x in t.get("points", [])] + [str(t.get("example", ""))]
-    return "\n".join("- " + x.strip() for x in parts if x and x.strip())[:6000]
+    return "\n".join("- " + x.strip() for x in parts if x and x.strip())[:20000]          # the whole chapter: a short limit here made every question come from the first half
 
 
 def _verify_on():
@@ -744,11 +827,7 @@ def ground(job, gen, index, i):
 def _quick_chapter(job: Job, text: str, i: int):
     """One chapter from the offline builder, slotted into the AI plan (same title, world, concepts and place in the game)."""
     plan, parts = job.plan, getattr(job, "parts", None) or split_parts(text)
-    try:
-        gen = mockgen.build(parts[i] if i < len(parts) else text, job.filename)[1][0]
-    except ValueError:                                             # this part alone is too short for the offline builder: use the whole text
-        whole = mockgen.build(text, job.filename)[1]
-        gen = whole[i % len(whole)]
+    gen = mockgen.build(parts[i] if i < len(parts) else text, job.filename, single=True)[1][0]      # the WHOLE part, not just its first piece
     ch = plan["chapters"][i]
     cons = [c for c in plan["concepts"] if c["id"] in ch["concept_ids"]]
     return assemble_chapter(i, job.total, ch, cons, dict(gen), plan.get("level", "general"))
@@ -772,9 +851,17 @@ def _offline(job: Job, text: str):
     job.script = {"schemaVersion": 2, "projectId": job.id, "title": plan["title"], "audience": {"level": "general", "modes": ["student"]},
                   "summary": plan["summary"], "chapters": [], "finalBoss": final_boss(plan),
                   "source": {"filename": job.filename, "words": len(text.split()), "mode": "offline"}}
-    job.log("Offline mode: no API key, so questions are simple fill-in-the-blank. Add a key for AI-written lessons.")
+    job.log("No AI available: lessons and questions are built straight from your notes, from the first line to the last. Rebuild with AI for richer explanations.")
+    parts = [" ".join(l["text"] for d in g["npcs"] for l in d["lines"]) for g in gens]
+    notes = _web_notes(job, plan, parts)
     for i, gen in enumerate(gens):
         ch = plan["chapters"][i]
+        for c in [c for c in plan["concepts"] if c["id"] in ch["concept_ids"] and c["id"] in notes][:1]:
+            body = notes[c["id"]].split("\n", 1)[1].rsplit("\nSources:", 1)[0]
+            said = [x for x in mockgen._sentences(body) if len(x) > 50][:3]
+            if said:
+                gen["npcs"].append({"npc_name": "Explorer Nova", "role": "more", "concept_ids": [c["id"]], "key_idea": "", "teacher_note": "Source: " + c["sources"][0]["url"],
+                                    "lines": [{"text": ("Beyond your notes: " if k == 0 else "") + x, "highlight": [c["name"]] if c["name"].lower() in x.lower() else []} for k, x in enumerate(said)]})
         cons = [c for c in plan["concepts"] if c["id"] in ch["concept_ids"]]
         job.chapters[i] = assemble_chapter(i, len(gens), ch, cons, gen, "general")
         job.publish()
@@ -847,14 +934,15 @@ def assemble_chapter(i, n, ch, cons, gen, level):
         if j >= len(gen.get("npcs", [])):
             return
         d, lines = gen["npcs"][j], []
-        for l in d.get("lines", [])[:7]:
-            t = str(l.get("text", "")).strip()[:360]
+        said = [(piece, l) for l in d.get("lines", []) for piece in mockgen._cut(str(l.get("text", "")).strip(), 360)]
+        for t, l in said:                                        # every line is kept; a long lesson becomes two conversations
             if t:
                 lines.append({"text": t, "highlight": [h for h in l.get("highlight", []) if h and h.lower() in t.lower()][:3]})
-        if lines:
+        size = len(lines) if len(lines) <= 9 else -(-len(lines) // -(-len(lines) // 8))
+        for k in range(0, len(lines), max(1, size)):
             role = d.get("role") if d.get("role") in ROLES else (ROLES[j] if j < 4 else "more")
             sc("npc", conceptIds=[c for c in d.get("concept_ids", []) if c in cids] or cids[:2], role=role,
-               npc={"name": str(d.get("npc_name") or MENTOR_NAMES[j % 4])[:30], "look": LOOKS[(i * 2 + j) % 4]}, dialogue=lines,
+               npc={"name": str(d.get("npc_name") or MENTOR_NAMES[j % 4])[:30], "look": LOOKS[(i * 2 + j) % 4]}, dialogue=lines[k:k + size],
                keyIdea=str(d.get("key_idea", "")).strip()[:200], teacherNote=str(d.get("teacher_note", ""))[:200])
 
     def tablet(j):

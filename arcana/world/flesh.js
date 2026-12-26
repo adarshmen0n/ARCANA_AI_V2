@@ -1,0 +1,38 @@
+// Skin, eyes, hair and cloth close up: shared by the hero (hero.js) and by the people of the story (folk.js).
+import * as THREE from "three";
+// How hidden every point of a body is (folds, under the chin, armpits), and how close it is to the hair, so that hair grows out of the skin instead of ending in a hard line.
+// parts: [{ p: positions, n: normals (any length), hair: true if this part is hair, only(i): point counts }]. Gives one array per part: hidden 0..1, near hair 0..1
+export function hidden(parts, H) {
+  const S = 0.022 * (H / 1.8), key = (x, y, z) => (Math.floor(x / S) + 512) + (Math.floor(y / S) + 512) * 1024 + (Math.floor(z / S) + 512) * 1048576, full = new Set(), hairs = new Map(), h = 0.011 * (H / 1.8), hk = (x, y, z) => (Math.floor(x / h) + 512) + (Math.floor(y / h) + 512) * 1024 + (Math.floor(z / h) + 512) * 1048576;
+  for (const a of parts) for (let i = 0; i < a.p.length / 3; i++) { const x = a.p[i * 3], y = a.p[i * 3 + 1], z = a.p[i * 3 + 2]; if (!a.hair || a.hair(i) !== 2) full.add(key(x, y, z)); if (a.hair?.(i) === 1) { const k = hk(x, y, z); (hairs.get(k) || hairs.set(k, []).get(k)).push(x, y, z); } }
+  const D = []; for (let i = 0; i < 14; i++) { const t = Math.acos(1 - (i + 0.5) / 14 * 0.94), a = i * 2.39996; D.push([Math.sin(t) * Math.cos(a), Math.sin(t) * Math.sin(a), Math.cos(t)]); }
+  return parts.map((a) => { const N = a.p.length / 3, o = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const x = a.p[i * 3], y = a.p[i * 3 + 1], z = a.p[i * 3 + 2]; let nx = a.n[i * a.ns], ny = a.n[i * a.ns + 1], nz = a.n[i * a.ns + 2]; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L; let tx = Math.abs(ny) > 0.9 ? 1 : 0, ty = tx ? 0 : 1, tz = 0; const d = tx * nx + ty * ny; tx -= nx * d; ty -= ny * d; tz -= nz * d; const T = Math.hypot(tx, ty, tz); tx /= T; ty /= T; tz /= T; const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx; let c = 0;
+      for (const [u, v, w] of D) { const dx = tx * u + bx * v + nx * w, dy = ty * u + by * v + ny * w, dz = tz * u + bz * v + nz * w; for (const r of [2.1, 3.6, 5.6]) if (full.has(key(x + dx * S * r + nx * S * 0.7, y + dy * S * r + ny * S * 0.7, z + dz * S * r + nz * S * 0.7))) { c += w * (r < 3 ? 1 : r < 5 ? 0.75 : 0.5); break; } } o[i * 2] = Math.min(1, c / 7.4);
+      if (hairs.size && !a.hair?.(i)) { let m = 9; const X = Math.floor(x / h), Y = Math.floor(y / h), Z = Math.floor(z / h); for (let q = 0; q < 27; q++) { const l = hairs.get(X + (q % 3) - 1 + 512 + (Y + (((q / 3) | 0) % 3) - 1 + 512) * 1024 + (Z + ((q / 9) | 0) - 1 + 512) * 1048576); if (l) for (let j = 0; j < l.length; j += 3) m = Math.min(m, Math.hypot(l[j] - x, l[j + 1] - y, l[j + 2] - z)); } o[i * 2 + 1] = Math.max(0, Math.min(1, 1.1 - m / h)); } } return o; });
+}
+// vR: the place on the resting body in metres. vO: how hidden, how near the hair
+export const FLESH = /* glsl */`
+float fh(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float fn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }
+vec3 bumped(vec3 N,vec3 vp,float h){ vec3 sx=dFdx(vp),sy=dFdy(vp),a=cross(sy,N),b=cross(N,sx); float d=dot(sx,a); return normalize(abs(d)*N-sign(d)*(dFdx(h)*a+dFdy(h)*b)); }
+// small unevenness of real skin: colour first, then pores
+vec3 skinCol(vec3 c,vec3 q,vec2 o,vec3 hair){ float a=fn(q*62.),b=fn(q*240.),s=fn(q*vec3(900.,110.,900.)); c*=.93+.10*a+.05*b; c*=mix(vec3(1.),vec3(1.03,.972,.962),smoothstep(.45,.8,fn(q*38.+7.))); float g=smoothstep(.05,.95,o.y+(s-.5)*.55*step(.02,o.y)); return mix(c,hair*(.55+.35*s),g*.93); }
+vec3 skinBump(vec3 N,vec3 vp,vec3 q,float far){ float f=smoothstep(1.7,.45,far); return f<.01?N:bumped(N,vp,(fn(q*1250.)*.00011+fn(q*560.)*.00009)*f); }
+// light that travels a little under the skin: a warm line between light and shade
+vec3 under(vec3 sun,float nl){ return sun*vec3(.15,.035,.014)*smoothstep(-.32,.06,nl)*(1.-smoothstep(.06,.62,nl)); }
+// daylight inside skin is warmer than on a grey wall
+const vec3 WARM=vec3(1.10,.98,.86);
+vec3 creased(float h,float k){ return pow(vec3(1.-h*k),vec3(.72,1.,1.08)); }
+// an eye: white with a little red in the corners, streaked iris with a dark rim, pupil. e: place on the eye ball, r: size of this head
+vec3 eyeCol(vec3 e,float r,vec3 iris){ float d=length(e.xy)/r, a=atan(e.y,e.x); float st=.55+.75*fn(vec3(cos(a)*9.,sin(a)*9.,d*260.)); vec3 w=mix(vec3(.62,.58,.55),vec3(.60,.33,.28),smoothstep(.0078,.0155,abs(e.x)/r)*.55); vec3 c=iris*st*mix(1.45,.75,smoothstep(-.005,.005,e.y/r)); c=mix(c,iris*.12,smoothstep(.0052,.0067,d)); c=mix(vec3(.004),c,smoothstep(.0021,.0026,d)); return mix(c,w,smoothstep(.0064,.0072,d))*mix(1.,.34,smoothstep(.0012,.0085,e.y/r)); }
+float glint(vec3 N){ return smoothstep(.976,.990,dot(N,normalize(vec3(-.30,.40,.87))))*.85+smoothstep(.988,.996,dot(N,normalize(vec3(.26,-.10,.96))))*.10; }
+// light running along combed hair
+vec3 sheen(vec3 N,vec3 V,vec3 L,vec3 up,vec3 c,vec3 sun,float n){ vec3 T=normalize(up-N*dot(N,up)+N*(n-.5)*.35), H=normalize(L+V); float a=dot(T,H), b=dot(T,V); float s=pow(max(1.-a*a,0.),60.)*(.25+.9*n)*.05, t=pow(max(1.-(a+.16)*(a+.16),0.),12.)*.42; return (mix(vec3(s),c*s*6.,.6)+c*t)*sun*smoothstep(-.15,.45,dot(N,L))+c*pow(max(1.-b*b,0.),9.)*.10; }
+// soft folds of cloth that hangs on a body: long and slanting, more of them where joints bend
+float folds(vec3 q){ vec3 p=q*vec3(9.5,5.2,9.5); p.y+=p.x*.55+p.z*.35; p+=1.1*vec3(fn(p*.6),fn(p*.6+9.),fn(p*.6+17.)); float a=fn(p), b=fn(p*2.1+5.); a=smoothstep(.2,.85,a); return a*.0075+b*.0022; }`;
+// moves the eye balls: small quick looks to the side, as living eyes do
+export const GAZE = /* glsl */`vec3 gaze(vec3 p,vec3 c,float t,float id){ vec3 e=vec3(sign(p.x)*c.x,c.yz); float a=floor(t*.9+id*3.7), b=smoothstep(0.,.08,fract(t*.9+id*3.7)); vec2 g0=vec2(fract(sin(a*12.9+id)*4375.5),fract(sin(a*7.7+id)*2375.5)), g1=vec2(fract(sin((a+1.)*12.9+id)*4375.5),fract(sin((a+1.)*7.7+id)*2375.5)); vec2 g=(mix(g0,g1,b)-.5); g*=abs(g)*2.; float y=g.x*.42, x=g.y*.16; vec3 d=p-e; d.xz=mat2(cos(y),-sin(y),sin(y),cos(y))*d.xz; d.yz=mat2(cos(x),-sin(x),sin(x),cos(x))*d.yz; return e+d; }`;
+// how see-through a picture is at a point (u, v from the top left): hair pictures have wide empty edges that must not count as hair
+export function clearness(img, box = [0, 0, 1, 1]) { const S = 256, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, box[0] * img.width, box[1] * img.height, (box[2] - box[0]) * img.width, (box[3] - box[1]) * img.height, 0, 0, S, S); const d = x.getImageData(0, 0, S, S).data; return (u, v) => { const X = Math.max(0, Math.min(S - 1, (((u - box[0]) / (box[2] - box[0])) * S) | 0)), Y = Math.max(0, Math.min(S - 1, (((v - box[1]) / (box[3] - box[1])) * S) | 0)); return d[(Y * S + X) * 4 + 3] / 255; }; }
+// the average colour of a picture where it is not see-through (hair), as light
+export function average(img, box = [0, 0, 1, 1]) { const c = document.createElement("canvas"); c.width = c.height = 32; const x = c.getContext("2d", { willReadFrequently: true }), W = img.width, H = img.height; x.drawImage(img, box[0] * W, box[1] * H, (box[2] - box[0]) * W, (box[3] - box[1]) * H, 0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; n += a; for (let k = 0; k < 3; k++) s[k] += d[i + k] * a; } return new THREE.Color().setRGB(...s.map((v) => v / Math.max(n, 1) / 255), THREE.SRGBColorSpace); }

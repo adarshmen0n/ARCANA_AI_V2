@@ -16,7 +16,12 @@ import student
 import remedial
 import llm
 import pipeline
+import players
 import roadmap
+import reader
+import story
+import themes
+import worlds
 
 USER = re.compile(r"^[A-Za-z0-9_.\-]{3,20}$")
 _hits = collections.defaultdict(collections.deque)
@@ -319,7 +324,7 @@ def forgot(r):
         if u and u["pw_hash"].startswith("scrypt$"):
             tok = db.make_reset(u["id"])
             base = config.PUBLIC_URL or "http://127.0.0.1:5181"
-            mail.send(email, "Reset your ARCANA AI password", f"Hi {u['username']},\n\nUse this link within 60 minutes to choose a new password:\n{base}/?reset={tok}\n\nIf you did not ask for this, ignore this email; your password stays the same.\n\nARCANA AI")
+            mail.send(email, "Reset your ARCANA AI password", f"Hi {u['username']},\n\nUse this link within 60 minutes to choose a new password:\n{base}/{'v2/' if r.body.get('v2') is True else ''}?reset={tok}\n\nIf you did not ask for this, ignore this email; your password stays the same.\n\nARCANA AI")
     return {"ok": True}
 
 
@@ -583,6 +588,104 @@ def status(r):
     return {"llm": llm.available(), "model": llm.label(), "providers": llm.status(), "web": llm.has_web(), "mode": "ai" if llm.available() else "offline", "googleClientId": config.GOOGLE_CLIENT_ID or None, "mail": mail.configured()}
 
 
+def read_make(r):
+    """Starts reading an uploaded file into notes for the open world. Works without an account; the file is never stored."""
+    limit(("read", r.ip), 30, 3600)
+    name, data = clean(r.body.get("name"), 200), r.body.get("data")
+    if not isinstance(data, str):
+        raise Err(400, "Choose a file first.")
+    try:
+        data = base64.b64decode(data, validate=False)
+    except ValueError:
+        raise Err(400, "The upload was damaged. Please try again.")
+    try:
+        job = reader.start(name, data)
+    except reader.Unreadable as e:
+        raise Err(400, str(e))
+    return read_view(job)
+
+
+def read_view(job):
+    return {k: job[k] for k in ("id", "state", "say", "done", "text", "words", "pages", "choose", "note", "error") if k in job}
+
+
+def read_get(r, jid):
+    job = reader.get(jid)
+    if not job:
+        raise Err(404, "That file is gone. Please choose it again.")
+    return read_view(job)
+
+
+def world_pick(r):
+    """Which open world do these notes belong in? Works without an account, so AI use is limited per visitor."""
+    text = r.body.get("notes")
+    text = text.strip()[:1_000_000] if isinstance(text, str) else ""
+    if len(re.findall(r"\w", text)) < 3:
+        raise Err(400, "Add some notes first.")
+    try:
+        limit(("world", r.ip), config.STORIES_PER_HOUR, 600)
+        ai = True
+    except Err:
+        ai = False
+    return worlds.pick(text, ai=ai)
+
+
+def story_make(r):
+    """Starts writing a story with missions from the notes. The page then asks story_get until every mission is there."""
+    text, world = r.body.get("notes"), r.body.get("world")
+    text = text.strip()[:1_000_000] if isinstance(text, str) else ""
+    if len(re.findall(r"\w", text)) < 3 or world not in worlds.WORLDS:
+        raise Err(400, "Add some notes first.")
+    role = r.body.get("role") if r.body.get("role") in worlds.ROLES else worlds.role_for(text, world)
+    part = r.body.get("part")
+    part = part if isinstance(part, int) and not isinstance(part, bool) and 0 < part < 1000 else 0
+    theme = r.body.get("theme") if isinstance(r.body.get("theme"), str) and r.body.get("theme") in themes.THEMES else ""
+    weak = r.body.get("weak")
+    weak = [w for w in weak[:12] if isinstance(w, str)] if isinstance(weak, list) else []
+    if story.known(story.key(text, world, role, part, theme)):
+        return story.view(story.start(text, world, role=role, part=part, weak=weak, theme=theme))
+    try:
+        limit(("chapter" if part else "story", r.ip), config.STORIES_PER_HOUR * (2 if part else 1), 3600)
+        ai = True
+    except Err:
+        ai = False
+    return story.view(story.start(text, world, ai=ai, role=role, part=part, weak=weak, theme=theme))
+
+
+def story_get(r, sid):
+    st = story.get(sid)
+    if not st:
+        raise Err(404, "That story is gone. Start it again from your notes.")
+    return story.view(st)
+
+
+# ----------------------------------------------------------------------------- Arcana V2: scores, activity and saved stories of the open world
+def v2_home(r):
+    # the recorded welcome voice, when the file is there (arcana/v2/voice.mp3)
+    voice = next((f"/v2/voice.{x}" for x in ("mp3", "m4a", "ogg", "wav") if (config.ROOT / "arcana" / "v2" / f"voice.{x}").is_file()), None)
+    return {**players.home(r.user), "voice": voice}
+
+
+def v2_mine(r):
+    return players.mine(r.need()["id"])
+
+
+def v2_run(r):
+    u = r.need()
+    limit(("run", u["id"]), 240, 3600)
+    return players.record(u["id"], r.body)
+
+
+def v2_keep(r):
+    u = r.need()
+    limit(("keep", u["id"]), 240, 3600)
+    return {"ok": players.keep(u["id"], r.body.get("save"))}
+
+
+def v2_load(r):
+    return players.load(r.need()["id"]) or {"save": None, "updated": 0}
+
+
 # ----------------------------------------------------------------------------- routing
 ROUTES = [
     ("GET", r"/api/status", status), ("GET", r"/api/me", me),
@@ -594,6 +697,8 @@ ROUTES = [
     ("POST", r"/api/jobs", job_create), ("GET", r"/api/jobs/([a-z0-9]+)", job_get), ("POST", r"/api/jobs/([a-z0-9]+)/cancel", job_cancel),
     ("POST", r"/api/events", events), ("GET", r"/api/progress", progress_get), ("POST", r"/api/progress", progress_set),
     ("GET", r"/api/adapt", adapt), ("GET", r"/api/stats", stats), ("GET", r"/api/roadmap", roadmap_get),
+    ("POST", r"/api/read", read_make), ("GET", r"/api/read/([a-f0-9]{24})", read_get), ("POST", r"/api/world", world_pick), ("POST", r"/api/story", story_make), ("GET", r"/api/story/([a-f0-9]{24})", story_get),
+    ("GET", r"/api/v2/home", v2_home), ("GET", r"/api/v2/mine", v2_mine), ("POST", r"/api/v2/run", v2_run), ("POST", r"/api/v2/save", v2_keep), ("GET", r"/api/v2/save", v2_load),
 ]
 
 
