@@ -20,7 +20,7 @@ const show = (id) => { if (id === shown) return; shown = id; const mine = ++shot
 let items = [], sel = 0, panel = null, pad = false, tab = "week", data = null;
 const place = (s) => (s.at || 0) < s.story.count ? `${s.story.title}, mission ${(s.at || 0) + 1} of ${s.story.count}` : "Your next chapter is waiting";
 const travel = (go) => { play("go"); fade(); B.classList.add("leave"); setTimeout(() => { location.href = go; }, STILL ? 0 : 620); }; addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
-face("portrait"); keep("portrait");
+face(); keep();
 const build = () => { const s = playable(local()), u = A.user, was = items[sel]?.id; items = [s && { id: "cont", t: "Continue", s: place(s), f: () => { try { sessionStorage.removeItem("arcana-go"); } catch {} travel("/world/"); } }, { id: "new", t: "New story", p: "new" }, u && { id: "mine", t: "My chapters", p: "mine" }, { id: "scores", t: "Top scores", p: "scores" }, { id: "how", t: "How to play", p: "how" }, { id: "set", t: "Settings", p: "set" }, u ? { id: "acc", t: u.username, s: "Your account", p: "acc" } : { id: "door", t: "Log in", s: "Keep your stars on every device", f: () => door("login") }, { id: "quit", t: TOUCH ? "Exit" : "Quit to desktop", p: "quit" }].filter(Boolean);
   $("#menu").replaceChildren(...items.map((m, i) => { const b = el("button", m.t); b.type = "button"; b.style.setProperty("--i", i); if (m.s) b.append(el("small", m.s)); b.onpointerenter = (e) => { if (e.pointerType === "mouse" && !panel) pick(i, true); }; b.onfocus = () => pick(i); b.onclick = () => { pick(i); m.f ? m.f() : open(m.p); }; return b; })); pick(Math.max(0, items.findIndex((m) => m.id === was))); };
 const pick = (i, focus) => { const moved = i !== sel; sel = i; $$("#menu button").forEach((b, k) => b.classList.toggle("sel", k === i)); if (moved) play("move"); if (focus) $$("#menu button")[i].focus({ preventScroll: true }); };
@@ -34,7 +34,7 @@ addEventListener("keydown", (e) => { if (B.classList.contains("press")) { if (!e
 
 // ---- press any key ----
 const start = (loud) => { B.classList.remove("press"); $("#game").hidden = false; build(); show("menu"); if (loud) { const f = el("div"); f.id = "flash"; document.body.append(f); setTimeout(() => f.remove(), 1000); } if (!panel && !TOUCH) $$("#menu button")[sel].focus({ preventScroll: true }); try { sessionStorage.setItem("arcana-in", "1"); } catch {} };
-const begin = () => { if (!B.classList.contains("press")) return; if (TOUCH) fill("portrait"); wake(); play("start"); start(true); setTimeout(() => speak(), 1500); }; $("#press").onclick = begin; $("#press span").textContent = TOUCH ? "Tap to start" : "Press any key";
+const begin = () => { if (!B.classList.contains("press")) return; if (TOUCH) fill(); wake(); play("start"); start(true); setTimeout(() => speak(), 1500); }; $("#press").onclick = begin; $("#press span").textContent = TOUCH ? "Tap to start" : "Press any key";
 // coming back from the game goes straight to the menu; sound starts with the first click there
 const first = () => { wake(); for (const k of ["pointerup", "keydown"]) removeEventListener(k, first); };
 
