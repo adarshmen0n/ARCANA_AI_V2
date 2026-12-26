@@ -56,8 +56,11 @@ def _watch_media():
     """Films and models are only sent to the file host while it answers; otherwise this server sends them itself."""
     while True:
         try:
-            with urllib.request.urlopen(urllib.request.Request(config.MEDIA + "/v2/app-512.png", method="HEAD", headers={"User-Agent": "arcana"}), timeout=10) as r:
-                _media["ok"] = r.status == 200 and r.headers.get("Access-Control-Allow-Origin") == "*"
+            good = True
+            for f in ("/v2/app-512.png", "/world/models/hero.pak", "/world/models/woman_tech.pak", "/world/tex/grass_n.webp", "/world/tex/roof_c.webp"):      # the same files as here? right after an update the file host is a few minutes behind
+                with urllib.request.urlopen(urllib.request.Request(config.MEDIA + f, method="HEAD", headers={"User-Agent": "arcana"}), timeout=10) as r:
+                    good = good and r.headers.get("Access-Control-Allow-Origin") == "*" and r.headers.get("Content-Length") == str(os.path.getsize(str(WEB) + f))
+            _media["ok"] = good
         except Exception:
             _media["ok"] = False
         time.sleep(300 if _media["ok"] else 60)
@@ -169,7 +172,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return super().do_GET()
         try:
             size = os.path.getsize(path)
-            if _media["ok"] and size > 30_000 and urlsplit(self.path).path.startswith(("/v2/", "/world/")) and path.endswith((".glb", ".bin", ".mp4", ".mp3", ".webp", ".png", ".jpg")):
+            if _media["ok"] and size > 30_000 and urlsplit(self.path).path.startswith(("/v2/", "/world/")) and path.endswith((".pak", ".bin", ".mp4", ".mp3", ".webp", ".png", ".jpg")):
+                self.cache_rule = "public, max-age=3600"
                 self.send_response(302)
                 self.send_header("Location", config.MEDIA + urlsplit(self.path).path)
                 self.send_header("Content-Length", "0")

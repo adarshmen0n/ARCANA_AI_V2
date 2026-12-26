@@ -1,9 +1,10 @@
 // The ranger's camp: a canvas tent, a ring of stones with a fire, and a log to sit on.
+import { picture } from "./files.js";
 import * as THREE from "three";
 import { rng, makeNoise, G, CELL, SIZE } from "./land.js";
 import { U } from "./look.js";
 export async function makeCamp(L, at, pic, side) {
-  const g = new THREE.Group(), cn = await new THREE.TextureLoader().loadAsync("tex/cloth_n.webp"); cn.wrapS = cn.wrapT = THREE.RepeatWrapping; const [dx, dz] = side, C = [L.camp[0] + dx * 9, L.camp[1] + dz * 9], F = [L.camp[0] + dx * 4.6 - dz * 3, L.camp[1] + dz * 4.6 + dx * 3], yaw = Math.atan2(-dx, -dz), r = rng(9), N = makeNoise(4), hits = [[C[0], C[1], 1.75], [F[0], F[1], 0.7]];
+  const g = new THREE.Group(), cn = new THREE.Texture(await picture("tex/cloth_n.webp")); cn.needsUpdate = true; cn.wrapS = cn.wrapT = THREE.RepeatWrapping; const [dx, dz] = side, C = [L.camp[0] + dx * 9, L.camp[1] + dz * 9], F = [L.camp[0] + dx * 4.6 - dz * 3, L.camp[1] + dz * 4.6 + dx * 3], yaw = Math.atan2(-dx, -dz), r = rng(9), N = makeNoise(4), hits = [[C[0], C[1], 1.75], [F[0], F[1], 0.7]];
   // trodden ground: no grass growing through the tent or the fire
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2, d = Math.min(Math.hypot(x - C[0], z - C[1]) - 1.6, Math.hypot(x - F[0], z - F[1]) - 0.6); if (d < 2.4) { const k = (j * G + i) * 4 + 2; L.splat[k] = Math.max(L.splat[k], 160 * Math.min(1, (2.4 - d) / 1.6)); } } U.tS.value.needsUpdate = true;
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.95, ...o }), canvas = std({ color: 0xa89468, normalMap: cn, side: THREE.DoubleSide }), wood = std({ map: pic.bark, normalMap: pic.barkN, color: 0xd8c0a0 }), stone = std({ color: 0x77736b }), rope = std({ color: 0xb9ab8a }), put = (p, geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; p.add(o); return o; };

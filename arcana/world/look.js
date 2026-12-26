@@ -1,4 +1,5 @@
 // Light, air, sky, ground, water: how the world looks.
+import { picture as load } from "./files.js";
 import * as THREE from "three";
 import { SIZE, G, SUN } from "./land.js";
 const f = (n) => n.toFixed(5), v3 = (a) => `vec3(${a.map(f).join(",")})`;
@@ -36,10 +37,11 @@ export function makeSky() {
   const o = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), m); o.frustumCulled = false; o.renderOrder = 5; return o;
 }
 // ---- pictures ----
-const load = (u) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => no(new Error("Could not load " + u)); i.src = u; });
+// The bumps (_n) are stored as two grey halves: left is sideways, right is up.
+export const reader = (S) => { const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true }); return async (n) => { const i = await load(`tex/${n}.webp`), w = n.endsWith("_n") ? S * 2 : S; c.width = w; c.height = S; x.drawImage(i, 0, 0, w, S); return x.getImageData(0, 0, w, S).data; }; };
 export async function pictures(LOW, gl) {
-  const S = LOW ? 512 : 1024, L = ["forest", "grass", "gravel", "cliff", "snow"], c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d", { willReadFrequently: true }), A = new Uint8Array(S * S * 4 * 5), B = new Uint8Array(S * S * 4 * 5), get = async (n) => { x.drawImage(await load(`tex/${n}.webp`), 0, 0, S, S); return x.getImageData(0, 0, S, S).data; };
-  for (let i = 0; i < 5; i++) { const a = await get(L[i] + "_c"), n = await get(L[i] + "_n"), r = await get(L[i] + "_r"), o = i * S * S * 4; for (let k = 0; k < S * S * 4; k += 4) { A[o + k] = a[k]; A[o + k + 1] = a[k + 1]; A[o + k + 2] = a[k + 2]; A[o + k + 3] = r[k + 1]; B[o + k] = n[k]; B[o + k + 1] = n[k + 1]; B[o + k + 2] = r[k]; B[o + k + 3] = (a[k] + a[k + 1] + a[k + 2]) / 3; } }
+  const S = LOW ? 512 : 1024, L = ["forest", "grass", "gravel", "cliff", "snow"], A = new Uint8Array(S * S * 4 * 5), B = new Uint8Array(S * S * 4 * 5), get = reader(S);
+  for (let i = 0; i < 5; i++) { const a = await get(L[i] + "_c"), n = await get(L[i] + "_n"), r = await get(L[i] + "_r"), o = i * S * S * 4; for (let k = 0; k < S * S * 4; k += 4) { A[o + k] = a[k]; A[o + k + 1] = a[k + 1]; A[o + k + 2] = a[k + 2]; A[o + k + 3] = r[k + 1]; const e = k * 2 - (k % (S * 4)); B[o + k] = n[e]; B[o + k + 1] = n[e + S * 4]; B[o + k + 2] = r[k]; B[o + k + 3] = (a[k] + a[k + 1] + a[k + 2]) / 3; } }
   const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, S, S, 5); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = LOW ? 2 : 4; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; }; U.tC.value = arr(A, true); U.tD.value = arr(B, false);
   const tx = async (n, srgb, rep = true) => { const t = new THREE.Texture(await load(`tex/${n}.webp`)); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = LOW ? 2 : 8; t.needsUpdate = true; return t; };
   const o = { bark: await tx("bark_c", true), barkN: await tx("bark_n"), leaf: await tx("leaves_c", true, false), leafN: await tx("leaves_n", false, false), water: await tx("water_n") }; U.wn.value = o.water; U.cl.value = await tx("cloud"); return o;
