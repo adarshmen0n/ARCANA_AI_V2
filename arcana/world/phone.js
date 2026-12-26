@@ -12,3 +12,12 @@ export const face = (way = "landscape") => { if (TOUCH && (whole() || shown("sta
 const upright = () => matchMedia("(orientation: portrait)").matches;
 // where the screen can't be turned from here (iPhone), ask the player to turn the phone
 export const sideways = async () => { if (!TOUCH) return; await new Promise((r) => setTimeout(r, 350)); if (!upright()) return; const box = document.querySelector("#turn"); box.hidden = false; await new Promise((ok) => { const m = matchMedia("(orientation: portrait)"), f = () => { if (!m.matches) { m.removeEventListener("change", f); ok(); } }; m.addEventListener("change", f); box.querySelector("button").onclick = () => { m.removeEventListener("change", f); ok(); }; }); box.hidden = true; };
+// the phone's own back button: one press, one step, the same as the Back button on the screen.
+// Each tap keeps a few spare steps in the browser's history. A press uses one up and runs act() instead of leaving the page.
+// In full screen Android spends the press on leaving full screen, so that counts as a press too
+export const back = (act) => { if (!TOUCH) return; const SPARE = 10; let last = 0, file = false, gone = false;
+  const go = () => { if (gone || performance.now() - last < 450) return; last = performance.now(); act(); };
+  const at = () => history.state?.step ?? 0, fillUp = () => { for (let i = at(); i < SPARE; i++) history.pushState({ step: i + 1 }, ""); };
+  addEventListener("click", (e) => { file = !!e.target.closest?.("label.file,input[type=file]"); if (!gone) fillUp(); }, true);
+  addEventListener("popstate", go); addEventListener("pagehide", () => { gone = true; }); addEventListener("pageshow", () => { gone = false; });
+  let was = false; document.addEventListener("fullscreenchange", () => { const now = !!document.fullscreenElement; if (was && !now) setTimeout(() => { if (!file && !document.hidden && !document.fullscreenElement) go(); }, 250); was = now; }); };
