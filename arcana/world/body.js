@@ -12,7 +12,7 @@ export function makeTalker(C) { const b = { w: 1, adds: [], t: Math.random() * 9
 // c: middle of the left eye. f: closed eyes, open mouth, height of the lips under the eyes, half their width. k: size of this head
 // e: inner end of the brows up, outer end up, smile, round lips. part: 0 skin, 1 brows and lashes, 2 teeth and tongue
 // a hanging arm pushes the top of the shoulder outwards: take that bulge away. S: shoulder joint, E: elbow (left side)
-export const SHOULDER = /* glsl */`vec3 deltoid(vec3 p,vec3 S,vec3 E){ vec3 q=vec3(abs(p.x),p.yz)-S, a=normalize(E-S), u=normalize(vec3(-a.y,a.x,0.)); float h=dot(q,u), l=dot(q,a); if(h<=0.) return p; float w=exp(-(l-.035)*(l-.035)/.0072); q-=u*h*w*.34; q+=S; return vec3(p.x<0.?-q.x:q.x,q.yz); }`;
+export const SHOULDER = /* glsl */`vec3 deltoid(vec3 p,vec3 S,vec3 E){ vec3 q=vec3(abs(p.x),p.yz)-S, a=normalize(E-S), u=normalize(vec3(-a.y,a.x,0.)); float h=dot(q,u), l=dot(q,a); if(h<=0.) return p; float w=exp(-(l-.035)*(l-.035)/.0072); q-=u*h*w*.46; q+=S; return vec3(p.x<0.?-q.x:q.x,q.yz); }`;
 export const FACE = /* glsl */`
 float mouthIn=0.; /* below 0: eyelid that is closing */ vec3 livingFace(vec3 p,vec3 n,vec3 c,vec4 f,float k,vec4 e,int part){ vec3 d=(vec3(abs(p.x),p.yz)-c)/k; float X=abs(p.x)/k; if(d.y<-.25||d.y>.085||d.z<-.115) return p;
   float lid=0.; if(part!=2){

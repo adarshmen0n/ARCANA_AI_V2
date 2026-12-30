@@ -652,6 +652,23 @@ def story_make(r):
     return story.view(story.start(text, world, ai=ai, role=role, part=part, weak=weak, theme=theme))
 
 
+def talk_make(r):
+    """The player asks a person in the street something in their own words."""
+    st = story.get(str(r.body.get("id") or ""))
+    q = r.body.get("question")
+    q = re.sub(r"\s+", " ", q).strip()[:240] if isinstance(q, str) else ""
+    if len(q) < 2:
+        raise Err(400, "Type a question first.")
+    if not st:
+        raise Err(404, "That story is gone.")
+    try:
+        limit(("talk", r.ip), config.TALKS_PER_HOUR, 3600)
+        ai = True
+    except Err:
+        ai = False
+    return story.talk(st, q, clean(r.body.get("name"), 30), ai)
+
+
 def story_get(r, sid):
     st = story.get(sid)
     if not st:
@@ -697,7 +714,7 @@ ROUTES = [
     ("POST", r"/api/jobs", job_create), ("GET", r"/api/jobs/([a-z0-9]+)", job_get), ("POST", r"/api/jobs/([a-z0-9]+)/cancel", job_cancel),
     ("POST", r"/api/events", events), ("GET", r"/api/progress", progress_get), ("POST", r"/api/progress", progress_set),
     ("GET", r"/api/adapt", adapt), ("GET", r"/api/stats", stats), ("GET", r"/api/roadmap", roadmap_get),
-    ("POST", r"/api/read", read_make), ("GET", r"/api/read/([a-f0-9]{24})", read_get), ("POST", r"/api/world", world_pick), ("POST", r"/api/story", story_make), ("GET", r"/api/story/([a-f0-9]{24})", story_get),
+    ("POST", r"/api/read", read_make), ("GET", r"/api/read/([a-f0-9]{24})", read_get), ("POST", r"/api/world", world_pick), ("POST", r"/api/story", story_make), ("POST", r"/api/talk", talk_make), ("GET", r"/api/story/([a-f0-9]{24})", story_get),
     ("GET", r"/api/v2/home", v2_home), ("GET", r"/api/v2/mine", v2_mine), ("POST", r"/api/v2/run", v2_run), ("POST", r"/api/v2/save", v2_keep), ("GET", r"/api/v2/save", v2_load),
 ]
 

@@ -1,0 +1,15 @@
+{
+ "voices": ["af_heart", "am_michael", "bf_emma", "bm_george", "af_bella", "am_fenrir", "hf_alpha", "hm_omega"],
+ "lines": {
+  "hello": ["Hi there!", "Hello, friend.", "Good day to you.", "Hey! How are you?"],
+  "place": ["It's a lovely place to live. You should look around.", "I walk here every day. There is always something new to see.", "It is a big world. If you are going far, find a ride."],
+  "well": ["I'm good, thank you for asking!", "A little tired, but happy.", "Much better, now that somebody said hello."],
+  "fact": ["Oh yes, I know something about that. Listen.", "Somebody told me this just yesterday.", "Good question! Here is what I know."],
+  "bye": ["Take care!", "See you around.", "Goodbye, and good luck!"],
+  "spook": ["Hey, watch out!", "Are you crazy?", "Help! Somebody help!", "Slow down!", "I'm out of here!"],
+  "hurt": ["Ow! What was that for?", "Leave me alone!", "Stop it!", "Somebody help me!"],
+  "angry": ["Now you've done it!", "You picked the wrong person.", "Come here, you!"],
+  "thief": ["Get away from my car!", "That's my car! Come back!", "You are not taking my car!", "Hands off my car!"],
+  "scared": ["Take it! Just don't hurt me!", "Okay, okay! Take the car!"]
+ }
+}

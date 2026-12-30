@@ -1,5 +1,5 @@
 // What the player chose in the settings, kept on this device.
-const KEY = "arcana-settings", START = { sound: 1, music: 1, mouse: 1, invert: false, picture: "auto", words: 1, big: false, shake: true, relaxed: false };
+const KEY = "arcana-settings", START = { sound: 0.7, music: 0.7, voice: 1, mouse: 1, invert: false, picture: "auto", words: 1, big: false, shake: true, relaxed: false };
 export const P_ = { ...START }; try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k in START) if (typeof s[k] === typeof START[k]) P_[k] = s[k]; } catch {}
 const live = []; export const onPrefs = (f) => { live.push(f); f(P_); };
 export const setPref = (k, v) => { P_[k] = v; try { localStorage.setItem(KEY, JSON.stringify(P_)); } catch {} for (const f of live) f(P_); };
@@ -8,7 +8,7 @@ const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefin
 // one row of the settings: a name, what it does, and buttons to choose from
 const row = (name, about, k, opts) => { const d = el("div", undefined, "set"), t = el("div"), b = el("div", undefined, "opts"); t.append(el("b", name)); if (about) t.append(el("span", about)); b.setAttribute("role", "group"); b.setAttribute("aria-label", name); for (const [label, v] of opts) { const q = el("button", label); q.type = "button"; q.setAttribute("aria-pressed", P_[k] === v); q.onclick = () => { setPref(k, v); for (const o of b.children) o.setAttribute("aria-pressed", o === q); }; b.append(q); } d.append(t, b); return d; };
 const YES = [["On", true], ["Off", false]], VOL = [["Off", 0], ["Low", 0.35], ["Medium", 0.7], ["Full", 1]];
-export const rows = () => [row("All sound", "", "sound", VOL), row("Music", "In the film, in chases and in fights", "music", VOL), row("Look speed", "How fast the camera turns", "mouse", [["Slow", 0.55], ["Normal", 1], ["Fast", 1.6]]), row("Turn up and down the other way", "", "invert", YES),
+export const rows = () => [row("All sound", "", "sound", VOL), row("Music", "In the film, in chases and in fights", "music", VOL), row("Voices", "People speak their words", "voice", VOL), row("Look speed", "How fast the camera turns", "mouse", [["Slow", 0.55], ["Normal", 1], ["Fast", 1.6]]), row("Turn up and down the other way", "", "invert", YES),
   row("Picture", "Smooth is for slow computers. Beautiful needs a strong graphics chip.", "picture", [["Auto", "auto"], ["Smooth", "smooth"], ["Beautiful", "best"]]), row("Text speed", "How fast people's words appear", "words", [["Slow", 0.5], ["Normal", 1], ["At once", 50]]), row("Bigger text", "", "big", YES), row("Camera shake", "", "shake", YES), row("No time limit", "Missions with a clock wait for you", "relaxed", YES)];
 // the pause menu. o: { book, map, restart, canRestart, leave, keys, closed }
 export function makeMenu(o) {

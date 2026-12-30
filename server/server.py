@@ -57,7 +57,7 @@ def _watch_media():
     while True:
         try:
             good = True
-            for f in ("/v2/app-512.png", "/world/models/hero.pak", "/world/models/woman_tech.pak", "/world/tex/grass_n.webp", "/world/tex/roof_c.webp"):      # the same files as here? right after an update the file host is a few minutes behind
+            for f in ("/v2/app-512.png", "/world/models/hero.pak", "/world/models/woman_tech.pak", "/world/tex/grass_n.webp", "/world/tex/roof_c.webp", "/world/models/voices/v7.mp3"):      # the same files as here? right after an update the file host is a few minutes behind
                 with urllib.request.urlopen(urllib.request.Request(config.MEDIA + f, method="HEAD", headers={"User-Agent": "arcana"}), timeout=10) as r:
                     good = good and r.headers.get("Access-Control-Allow-Origin") == "*" and r.headers.get("Content-Length") == str(os.path.getsize(str(WEB) + f))
             _media["ok"] = good
